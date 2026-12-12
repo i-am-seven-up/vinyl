@@ -9,6 +9,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -24,6 +25,7 @@ import com.vinyl.history.HistoryRoute
 import com.vinyl.library.AlbumsRoute
 import com.vinyl.library.AlbumsViewModel
 import com.vinyl.library.ArtworkPalette
+import com.vinyl.library.ArtworkRequest
 import com.vinyl.player.MiniPlayer
 import com.vinyl.player.NowPlayingScreen
 import com.vinyl.player.NowPlayingViewModel
@@ -54,33 +56,55 @@ internal fun AppNavHost(
 ) {
     val library: AlbumsViewModel = viewModel(factory = albumsViewModelFactory)
     val player: NowPlayingViewModel = viewModel(factory = nowPlayingViewModelFactory)
+    val libraryState by library.uiState.collectAsStateWithLifecycle()
     val preferences by settings.uiState.collectAsStateWithLifecycle()
     val playback by player.uiState.collectAsStateWithLifecycle()
     PlayerPositionEffect(player)
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppDestination.LIBRARY.route
+    val isTopLevelTab = AppDestination.entries.any { it.route == currentRoute }
+
+    val currentArtwork = remember(playback.currentIndex, playback.queue, libraryState.allSongs) {
+        val mediaId = playback.queue.getOrNull(playback.currentIndex)?.mediaId ?: return@remember null
+        val matched = libraryState.allSongs.find { it.contentUri == mediaId }
+        if (matched != null) {
+            ArtworkRequest(matched.contentUri, matched.dateModified, matched.relativePath, matched.volumeName)
+        } else {
+            ArtworkRequest(mediaId, 0L, null, "")
+        }
+    }
 
     Scaffold(
         bottomBar = {
             Column {
-                MiniPlayer(playback, { navController.navigate("nowPlaying") { launchSingleTop = true } }, player::playPause, player::retryConnection)
-                NavigationBar {
-                    for (destination in AppDestination.entries) {
-                        NavigationBarItem(
-                            selected = currentRoute == destination.route,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                if (currentRoute != "nowPlaying") {
+                    MiniPlayer(
+                        state = playback,
+                        onOpen = { navController.navigate("nowPlaying") { launchSingleTop = true } },
+                        onPlayPause = player::playPause,
+                        onRetry = player::retryConnection,
+                        artwork = currentArtwork,
+                    )
+                }
+                if (isTopLevelTab) {
+                    NavigationBar {
+                        for (destination in AppDestination.entries) {
+                            NavigationBarItem(
+                                selected = currentRoute == destination.route,
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(destination.icon, contentDescription = null) },
-                            label = { Text(stringResource(destination.titleRes)) },
-                        )
+                                },
+                                icon = { Icon(destination.icon, contentDescription = null) },
+                                label = { Text(stringResource(destination.titleRes)) },
+                            )
+                        }
                     }
                 }
             }
@@ -96,10 +120,27 @@ internal fun AppNavHost(
             }
             composable("history") { HistoryRoute(historyViewModelFactory, { navController.popBackStack() }) }
             composable("queue") {
-                QueueScreen(playback, player::playQueueItem, player::removeFromQueue, { navController.popBackStack() })
+                QueueScreen(
+                    state = playback,
+                    onPlayItem = player::playQueueItem,
+                    onRemoveItem = player::removeFromQueue,
+                    onBack = { navController.popBackStack() },
+                )
             }
             composable("nowPlaying") {
-                NowPlayingScreen(playback, player::playPause, player::next, player::previous, player::seekTo, player::setRepeatMode, player::setShuffle, { navController.popBackStack() }, { navController.navigate("queue") { launchSingleTop = true } })
+                NowPlayingScreen(
+                    state = playback,
+                    onPlayPause = player::playPause,
+                    onNext = player::next,
+                    onPrevious = player::previous,
+                    onSeek = player::seekTo,
+                    onRepeat = player::setRepeatMode,
+                    onShuffle = player::setShuffle,
+                    onBack = { navController.popBackStack() },
+                    onQueue = { navController.navigate("queue") { launchSingleTop = true } },
+                    artwork = currentArtwork,
+                    findArtworkColors = artworkPalette::findColors,
+                )
             }
             composable(AppDestination.PLAYLISTS.route) { PlaylistsRoute(playlistsViewModelFactory, playback.isConnected, player::playSongs) }
             composable(AppDestination.SEARCH.route) { SearchRoute(searchViewModelFactory, playback.isConnected, player::playSongs) }
