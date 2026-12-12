@@ -72,4 +72,22 @@
     <string name="history_under_second">dưới 1 giây</string>
     <string name="history_listened">Đã nghe: %1$s</string>
     <string name="history_more">Xem thêm</string>
+    <string name="player_now_playing">Đang phát</string>
+    <string name="player_play">Phát</string>
+    <string name="player_pause">Tạm dừng</string>
+    <string name="player_next">Bài tiếp theo</string>
+    <string name="player_previous">Bài trước</string>
+    <string name="player_retry_connection">Thử kết nối lại trình phát</string>
+    <string name="player_repeat_off">Lặp: Tắt</string>
+    <string name="player_repeat_one">Lặp: Một bài</string>
+    <string name="player_repeat_all">Lặp: Tất cả</string>
+    <string name="player_shuffle">Phát ngẫu nhiên</string>
+    <string name="player_empty_title">Chưa chọn bài hát</string>
+    <string name="player_empty_subtitle">Chọn nhạc từ Thư viện hoặc Playlist để phát</string>
+    <string name="player_minimize">Thu gọn</string>
+    <string name="search_clear">Xóa từ khóa</string>
+    <string name="settings_library_section">Thư viện nhạc</string>
+    <string name="settings_history_subtitle">Xem lại các lượt nghe đã ghi nhận trên máy</string>
+    <string name="settings_rescan_subtitle">Cập nhật bài hát mới hoặc đã xóa từ thiết bị</string>
+    <string name="playlist_drag_hint">Nhấn giữ biểu tượng kéo hoặc dùng nút mũi tên để đổi thứ tự</string>
 </resources>
