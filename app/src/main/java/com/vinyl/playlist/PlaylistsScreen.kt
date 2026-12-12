@@ -1,33 +1,95 @@
 package com.vinyl.playlist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.ui.res.stringResource
+import coil3.compose.AsyncImage
 import com.vinyl.R
-import com.vinyl.shared.database.Song
+import com.vinyl.library.ArtworkRequest
 import com.vinyl.shared.database.Playlist
+import com.vinyl.shared.database.PlaylistSong
+import com.vinyl.shared.database.Song
+import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
+import kotlin.math.roundToInt
 
 @Composable
-internal fun PlaylistsRoute(factory: ViewModelProvider.Factory, canPlay: Boolean, onPlay: (List<Song>, Int) -> Unit) {
+internal fun PlaylistsRoute(
+    factory: ViewModelProvider.Factory,
+    canPlay: Boolean,
+    onPlay: (List<Song>, Int) -> Unit,
+) {
     val model: PlaylistsViewModel = viewModel(factory = factory)
     val state by model.uiState.collectAsStateWithLifecycle()
     BackHandler(state.selectedId != null) { model.selectPlaylist(null) }
-    PlaylistsScreen(state, canPlay, model::selectPlaylist, model::createPlaylist, model::renamePlaylist,
-        model::deletePlaylist, model::addSong, model::removeItem, model::moveItem, onPlay, model::retry, model::clearError)
+    PlaylistsScreen(
+        state = state,
+        canPlay = canPlay,
+        onSelect = model::selectPlaylist,
+        onCreate = model::createPlaylist,
+        onRename = model::renamePlaylist,
+        onDelete = model::deletePlaylist,
+        onAdd = model::addSong,
+        onRemove = model::removeItem,
+        onMove = model::moveItem,
+        onPlay = onPlay,
+        onRetry = model::retry,
+        onClearError = model::clearError,
+    )
 }
 
 @Composable
@@ -49,100 +111,486 @@ internal fun PlaylistsScreen(
     var showPicker by rememberSaveable(state.selectedId) { mutableStateOf(false) }
     var showDelete by rememberSaveable(state.selectedId) { mutableStateOf(false) }
     val selected = state.playlists.find { it.id == state.selectedId }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(selected?.name ?: stringResource(R.string.playlists_title), style = MaterialTheme.typography.headlineLarge)
-        if (state.errorMessage != null) {
-            Text(state.errorMessage, color = MaterialTheme.colorScheme.error)
-            Row {
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.playlist_retry)) }
-                TextButton(onClick = onClearError) { Text(stringResource(R.string.playlist_close)) }
-            }
-        }
-        if (state.isLoading) {
-            CircularProgressIndicator()
-        } else if (state.selectedId == null) {
-            Button(onClick = { nameDialog = "create" }, enabled = !state.isSaving) { Text(stringResource(R.string.playlist_create)) }
-            if (state.playlists.isEmpty()) Text(stringResource(R.string.playlist_empty))
-            LazyColumn {
-                items(state.playlists, key = { it.id }) { playlist ->
-                    ListItem(headlineContent = { Text(playlist.name) }, modifier = Modifier.clickable { onSelect(playlist.id) })
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (state.selectedId == null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(stringResource(R.string.playlists_title), style = MaterialTheme.typography.headlineLarge)
+                Button(
+                    onClick = { nameDialog = "create" },
+                    enabled = !state.isSaving,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Icon(VinylIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.playlist_create))
                 }
             }
         } else {
-            Row {
-                TextButton(onClick = { onSelect(null) }) { Text(stringResource(R.string.playlist_back)) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { onSelect(null) }) {
+                    Icon(VinylIcons.Back, contentDescription = stringResource(R.string.playlist_back))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = selected?.name ?: stringResource(R.string.playlists_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (selected != null) {
+                        Text(
+                            text = pluralStringResource(R.plurals.library_song_count, state.songs.size, state.songs.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (selected != null) {
-                    TextButton(onClick = { nameDialog = "rename" }, enabled = !state.isSaving) { Text(stringResource(R.string.playlist_rename)) }
-                    TextButton(onClick = { showDelete = true }, enabled = !state.isSaving) { Text(stringResource(R.string.playlist_delete)) }
+                    IconButton(onClick = { nameDialog = "rename" }, enabled = !state.isSaving) {
+                        Icon(VinylIcons.Edit, contentDescription = stringResource(R.string.playlist_rename))
+                    }
+                    IconButton(onClick = { showDelete = true }, enabled = !state.isSaving) {
+                        Icon(VinylIcons.Delete, contentDescription = stringResource(R.string.playlist_delete))
+                    }
                 }
             }
-            if (selected == null) Text(stringResource(R.string.playlist_missing)) else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { showPicker = true }, enabled = !state.isSaving) { Text(stringResource(R.string.playlist_add)) }
-                    Button(onClick = { onPlay(state.songs.map { it.song }, 0) }, enabled = canPlay && state.songs.isNotEmpty()) { Text(stringResource(R.string.playlist_play)) }
+        }
+
+        if (state.errorMessage != null) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(state.errorMessage, style = MaterialTheme.typography.bodySmall)
+                    Row {
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.playlist_retry)) }
+                        TextButton(onClick = onClearError) { Text(stringResource(R.string.playlist_close)) }
+                    }
                 }
-                if (state.songs.isEmpty()) Text(stringResource(R.string.playlist_empty_songs))
-                LazyColumn {
-                    itemsIndexed(state.songs, key = { _, row -> row.item.id }) { index, row ->
-                        Column {
-                            ListItem(headlineContent = { Text(row.song.title) }, supportingContent = { Text(row.song.artist) },
-                                modifier = Modifier.clickable(enabled = canPlay) { onPlay(state.songs.map { it.song }, index) })
-                            Row {
-                                TextButton(onClick = { onMove(selected.id, row.item.id, -1) }, enabled = index > 0 && !state.isSaving) { Text(stringResource(R.string.playlist_up)) }
-                                TextButton(onClick = { onMove(selected.id, row.item.id, 1) }, enabled = index < state.songs.lastIndex && !state.isSaving) { Text(stringResource(R.string.playlist_down)) }
-                                TextButton(onClick = { onRemove(selected.id, row.item.id) }, enabled = !state.isSaving) { Text(stringResource(R.string.playlist_remove)) }
+            }
+        }
+
+        if (state.isLoading) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (state.selectedId == null) {
+            if (state.playlists.isEmpty()) {
+                PlaylistEmptyCard(stringResource(R.string.playlist_empty))
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                ) {
+                    items(state.playlists, key = { it.id }) { playlist ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onSelect(playlist.id) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = VinylIcons.Playlist,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Text(
+                                    text = playlist.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = VinylIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
                 }
             }
+        } else if (selected == null) {
+            PlaylistEmptyCard(stringResource(R.string.playlist_missing))
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = { onPlay(state.songs.map { it.song }, 0) },
+                    enabled = canPlay && state.songs.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(VinylIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.playlist_play))
+                }
+                OutlinedButton(
+                    onClick = { showPicker = true },
+                    enabled = !state.isSaving,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(VinylIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.playlist_add))
+                }
+            }
+
+            if (state.songs.isEmpty()) {
+                PlaylistEmptyCard(stringResource(R.string.playlist_empty_songs))
+            } else {
+                if (state.songs.size > 1) {
+                    Text(
+                        text = stringResource(R.string.playlist_drag_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                ) {
+                    // Keep item.id as stable key so duplicate songs stay distinct occurrences.
+                    itemsIndexed(state.songs, key = { _, row -> row.item.id }) { index, row ->
+                        PlaylistSongRow(
+                            row = row,
+                            index = index,
+                            lastIndex = state.songs.lastIndex,
+                            canPlay = canPlay,
+                            isSaving = state.isSaving,
+                            onPlay = { onPlay(state.songs.map { it.song }, index) },
+                            onMove = { offset -> onMove(selected.id, row.item.id, offset) },
+                            onRemove = { onRemove(selected.id, row.item.id) },
+                        )
+                    }
+                }
+            }
         }
     }
+
     if (nameDialog != null) {
-        PlaylistNameDialog(if (nameDialog == "rename") selected?.name.orEmpty() else "", onDismiss = { nameDialog = null }) { name ->
+        PlaylistNameDialog(
+            initialName = if (nameDialog == "rename") selected?.name.orEmpty() else "",
+            onDismiss = { nameDialog = null },
+        ) { name ->
             if (nameDialog == "rename" && selected != null) onRename(selected.id, name) else onCreate(name)
             nameDialog = null
         }
     }
     if (showDelete && selected != null) {
-        AlertDialog(onDismissRequest = { showDelete = false }, title = { Text(stringResource(R.string.playlist_delete_title)) },
+        AlertDialog(
+            onDismissRequest = { showDelete = false },
+            title = { Text(stringResource(R.string.playlist_delete_title)) },
             text = { Text(stringResource(R.string.playlist_delete_message, selected.name)) },
-            confirmButton = { TextButton(onClick = { onDelete(selected.id); showDelete = false }) { Text(stringResource(R.string.playlist_confirm_delete)) } },
-            dismissButton = { TextButton(onClick = { showDelete = false }) { Text(stringResource(R.string.playlist_cancel)) } })
+            confirmButton = {
+                TextButton(onClick = { onDelete(selected.id); showDelete = false }) {
+                    Text(stringResource(R.string.playlist_confirm_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDelete = false }) { Text(stringResource(R.string.playlist_cancel)) }
+            },
+        )
     }
     if (showPicker && selected != null) {
-        AlertDialog(onDismissRequest = { showPicker = false }, title = { Text(stringResource(R.string.playlist_picker)) },
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text(stringResource(R.string.playlist_picker)) },
             text = {
-                if (state.library.isEmpty()) Text(stringResource(R.string.playlist_library_empty))
-                else LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(state.library, key = { it.contentUri }) { song ->
-                        ListItem(headlineContent = { Text(song.title) }, supportingContent = { Text(song.artist) },
-                            modifier = Modifier.clickable(enabled = !state.isSaving) { onAdd(selected.id, song.contentUri); showPicker = false })
+                if (state.library.isEmpty()) {
+                    Text(stringResource(R.string.playlist_library_empty))
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(state.library, key = { it.contentUri }) { song ->
+                            ListItem(
+                                headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.clickable(enabled = !state.isSaving) {
+                                    onAdd(selected.id, song.contentUri)
+                                    showPicker = false
+                                },
+                            )
+                        }
                     }
                 }
-            }, confirmButton = { TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.playlist_close)) } })
+            },
+            confirmButton = {
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.playlist_close)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistSongRow(
+    row: PlaylistSong,
+    index: Int,
+    lastIndex: Int,
+    canPlay: Boolean,
+    isSaving: Boolean,
+    onPlay: () -> Unit,
+    onMove: (Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    val artwork = remember(row.song) {
+        ArtworkRequest(row.song.contentUri, row.song.dateModified, row.song.relativePath, row.song.volumeName)
+    }
+    var dragOffsetY by remember(row.item.id) { mutableFloatStateOf(0f) }
+    var isDragging by remember(row.item.id) { mutableStateOf(false) }
+    var rowHeightPx by remember { mutableIntStateOf(160) }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (isDragging) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        shadowElevation = if (isDragging) 8.dp else 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isDragging) 1f else 0f)
+            .onSizeChanged { if (it.height > 0) rowHeightPx = it.height }
+            .graphicsLayer { translationY = dragOffsetY },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = canPlay && !isDragging, onClick = onPlay)
+                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .pointerInput(row.item.id, index, lastIndex, isSaving) {
+                        if (isSaving || lastIndex <= 0) return@pointerInput
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                isDragging = true
+                                dragOffsetY = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetY += dragAmount.y
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                dragOffsetY = 0f
+                            },
+                            onDragEnd = {
+                                val stepPx = rowHeightPx.coerceAtLeast(1).toFloat()
+                                val offset = (dragOffsetY / stepPx).roundToInt().coerceIn(-index, lastIndex - index)
+                                isDragging = false
+                                dragOffsetY = 0f
+                                if (offset != 0) onMove(offset)
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = VinylIcons.DragHandle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = VinylIcons.Library,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                AsyncImage(
+                    model = artwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = row.song.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = row.song.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = { onMove(-1) },
+                enabled = index > 0 && !isSaving,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(VinylIcons.KeyboardArrowUp, contentDescription = stringResource(R.string.playlist_up), modifier = Modifier.size(20.dp))
+            }
+            IconButton(
+                onClick = { onMove(1) },
+                enabled = index < lastIndex && !isSaving,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(VinylIcons.KeyboardArrowDown, contentDescription = stringResource(R.string.playlist_down), modifier = Modifier.size(20.dp))
+            }
+            IconButton(
+                onClick = onRemove,
+                enabled = !isSaving,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(VinylIcons.Delete, contentDescription = stringResource(R.string.playlist_remove), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistEmptyCard(message: String) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = VinylIcons.Playlist,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(36.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
 @Composable
 private fun PlaylistNameDialog(initialName: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(initialName) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initialName.isEmpty()) stringResource(R.string.playlist_create) else stringResource(R.string.playlist_rename_title)) },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onSave(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.playlist_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) } })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initialName.isEmpty()) stringResource(R.string.playlist_create) else stringResource(R.string.playlist_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.playlist_name)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name.trim()) }, enabled = name.isNotBlank()) {
+                Text(stringResource(R.string.playlist_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) }
+        },
+    )
 }
 
-@Preview(showBackground = true)
+@Preview(name = "Playlists - Light", showBackground = true)
 @Composable
 private fun PlaylistsPreview() {
-    VinylTheme { PlaylistsScreen(PlaylistsUiState(isLoading = false, playlists = listOf(Playlist("sample", "Nhạc yêu thích"))), false,
-        {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}) }
+    VinylTheme {
+        Surface {
+            PlaylistsScreen(
+                state = PlaylistsUiState(isLoading = false, playlists = listOf(Playlist("sample", "Nhạc yêu thích"))),
+                canPlay = false,
+                onSelect = {},
+                onCreate = {},
+                onRename = { _, _ -> },
+                onDelete = {},
+                onAdd = { _, _ -> },
+                onRemove = { _, _ -> },
+                onMove = { _, _, _ -> },
+                onPlay = { _, _ -> },
+                onRetry = {},
+                onClearError = {},
+            )
+        }
+    }
 }
 
-@Preview(showBackground = true)
+@Preview(name = "Playlists - Empty Dark", showBackground = true)
 @Composable
 private fun PlaylistsEmptyDarkPreview() {
-    VinylTheme(isDarkTheme = true) { PlaylistsScreen(PlaylistsUiState(isLoading = false), false,
-        {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}) }
+    VinylTheme(isDarkTheme = true) {
+        Surface {
+            PlaylistsScreen(
+                state = PlaylistsUiState(isLoading = false),
+                canPlay = false,
+                onSelect = {},
+                onCreate = {},
+                onRename = { _, _ -> },
+                onDelete = {},
+                onAdd = { _, _ -> },
+                onRemove = { _, _ -> },
+                onMove = { _, _, _ -> },
+                onPlay = { _, _ -> },
+                onRetry = {},
+                onClearError = {},
+            )
+        }
+    }
 }
