@@ -125,7 +125,9 @@ internal fun AppNavHost(
                     findArtworkColors = artworkPalette::findColors,
                 )
             }
-            composable("history") { HistoryRoute(historyViewModelFactory, { navController.popBackStack() }) }
+            composable("history") {
+                HistoryRoute(historyViewModelFactory, onBack = { navController.popBackStack() })
+            }
             composable("queue") {
                 QueueScreen(
                     state = playback,
@@ -152,8 +154,18 @@ internal fun AppNavHost(
             composable(AppDestination.PLAYLISTS.route) {
                 PlaylistsRoute(playlistsViewModelFactory, playback.isConnected, player::playSongs)
             }
-            composable(AppDestination.SEARCH.route) { SearchRoute(searchViewModelFactory, playback.isConnected, player::playSongs) }
-            composable(AppDestination.SETTINGS.route) { SettingsRoute(preferences, settings::setTheme, settings::scanLibrary, settings::retry, { navController.navigate("history") { launchSingleTop = true } }) }
+            composable(AppDestination.SEARCH.route) {
+                SearchRoute(searchViewModelFactory, playback.isConnected, player::playSongs)
+            }
+            composable(AppDestination.SETTINGS.route) {
+                SettingsRoute(
+                    state = preferences,
+                    onTheme = settings::setTheme,
+                    onScan = settings::scanLibrary,
+                    onRetry = settings::retry,
+                    onHistory = { navController.navigate("history") { launchSingleTop = true } },
+                )
+            }
         }
     }
 }
