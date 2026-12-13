@@ -116,7 +116,14 @@ internal fun AppNavHost(
             modifier = Modifier.padding(contentPadding),
         ) {
             composable(AppDestination.LIBRARY.route) {
-                AlbumsRoute(library, player::playSongs, playback.isConnected, player::playNext, player::addToQueue, artworkPalette::findColors)
+                AlbumsRoute(
+                    viewModel = library,
+                    onPlaySongs = player::playSongs,
+                    canPlay = playback.isConnected,
+                    onPlayNext = player::playNext,
+                    onAddToQueue = player::addToQueue,
+                    findArtworkColors = artworkPalette::findColors,
+                )
             }
             composable("history") { HistoryRoute(historyViewModelFactory, { navController.popBackStack() }) }
             composable("queue") {
