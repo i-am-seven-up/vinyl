@@ -149,7 +149,9 @@ internal fun AppNavHost(
                     findArtworkColors = artworkPalette::findColors,
                 )
             }
-            composable(AppDestination.PLAYLISTS.route) { PlaylistsRoute(playlistsViewModelFactory, playback.isConnected, player::playSongs) }
+            composable(AppDestination.PLAYLISTS.route) {
+                PlaylistsRoute(playlistsViewModelFactory, playback.isConnected, player::playSongs)
+            }
             composable(AppDestination.SEARCH.route) { SearchRoute(searchViewModelFactory, playback.isConnected, player::playSongs) }
             composable(AppDestination.SETTINGS.route) { SettingsRoute(preferences, settings::setTheme, settings::scanLibrary, settings::retry, { navController.navigate("history") { launchSingleTop = true } }) }
         }
