@@ -1,9 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.google.devtools.ksp")
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+val fbAppId = (localProps.getProperty("FB_APP_ID") ?: "").replace("\"", "")
 
 android {
     namespace = "com.vinyl"
@@ -16,6 +24,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "FB_APP_ID", "\"$fbAppId\"")
     }
 
     compileOptions {
@@ -25,6 +34,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

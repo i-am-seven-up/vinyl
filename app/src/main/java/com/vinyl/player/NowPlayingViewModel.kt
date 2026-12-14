@@ -1,9 +1,10 @@
 package com.vinyl.player
 
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import com.vinyl.shared.database.AlbumSummary
 import com.vinyl.shared.database.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -24,25 +25,39 @@ internal data class PlaybackUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val isShuffling: Boolean = false,
     val errorMessage: String? = null,
+    val sleepTimerEndAtMs: Long? = null,
+    val sleepTimerRemainingMs: Long? = null,
+    val sleepTimerEndOfTrack: Boolean = false,
+    val isCrossfading: Boolean = false,
+    val crossfadeOutVolume: Float = 1f,
+    val crossfadeInVolume: Float = 0f,
 )
 
 internal class NowPlayingViewModel(private val controller: PlayerController) : ViewModel() {
     val uiState = controller.uiState
     init { controller.connect() }
     fun retryConnection() { controller.disconnect(); controller.connect() }
-    fun playSongs(songs: List<Song>, index: Int) { runCommand { controller.playSongs(songs, index) } }
-    fun playNext(song: Song) { runCommand { controller.playNext(song) } }
-    fun addToQueue(song: Song) { runCommand { controller.addToQueue(song) } }
+    fun playSongs(songs: List<Song>, index: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
+        runCommand { controller.playSongs(songs, index, albumsById) }
+    }
+    fun playNext(song: Song, album: AlbumSummary? = null) { runCommand { controller.playNext(song, album) } }
+    fun addToQueue(song: Song, album: AlbumSummary? = null) { runCommand { controller.addToQueue(song, album) } }
     fun removeFromQueue(index: Int) { runCommand { controller.removeFromQueue(index) } }
     fun playQueueItem(index: Int) { runCommand { controller.playQueueItem(index) } }
     fun playPause() { runCommand(controller::playPause) }
     fun next() { runCommand(controller::next) }
     fun previous() { runCommand(controller::previous) }
-    fun seekTo(positionMs: Long) { runCommand { controller.seekTo(positionMs) } }
+    fun seekTo(positionMs: Long, expectedIndex: Int? = null, expectedMediaId: String? = null) {
+        runCommand { controller.seekTo(positionMs, expectedIndex, expectedMediaId) }
+    }
     fun setRepeatMode(mode: Int) { runCommand { controller.setRepeatMode(mode) } }
     fun setShuffle(enabled: Boolean) { runCommand { controller.setShuffle(enabled) } }
+    fun setSleepTimer(durationMs: Long) { runCommand { controller.setSleepTimer(durationMs) } }
+    fun setSleepTimerEndOfTrack() { runCommand { controller.setSleepTimerEndOfTrack() } }
+    fun cancelSleepTimer() { runCommand { controller.cancelSleepTimer() } }
+    fun jumpNearEndForDebug() { runCommand { controller.jumpNearEndForDebug() } }
     suspend fun pollPosition() {
-        while (true) { controller.updatePosition(); delay(500) }
+        while (true) { controller.updatePosition(); delay(250) }
     }
     private fun runCommand(command: () -> Unit) {
         viewModelScope.launch {
