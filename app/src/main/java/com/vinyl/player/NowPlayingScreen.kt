@@ -18,15 +18,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +60,7 @@ import coil3.compose.AsyncImage
 import com.vinyl.R
 import com.vinyl.library.ArtworkColors
 import com.vinyl.library.ArtworkRequest
+import com.vinyl.personalization.GeneratedArtworkBox
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
 
@@ -71,14 +78,20 @@ internal fun NowPlayingScreen(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onSeek: (Long) -> Unit,
+    onSeek: (Long, Int?, String?) -> Unit,
     onRepeat: (Int) -> Unit,
     onShuffle: (Boolean) -> Unit,
     onBack: () -> Unit,
     onQueue: () -> Unit = {},
     artwork: ArtworkRequest? = null,
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors? = { null },
+    isVinylStyle: Boolean = false,
+    onToggleVinylStyle: () -> Unit = {},
+    onSetSleepTimer: (Long) -> Unit = {},
+    onSetSleepTimerEndOfTrack: () -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
 ) {
+    var showSleepDialog by remember { mutableStateOf(false) }
     val currentItem = state.queue.getOrNull(state.currentIndex)
     val albumTitle = currentItem?.mediaMetadata?.albumTitle?.toString().orEmpty()
     val paletteColors by produceState<ArtworkColors?>(null, artwork) {
@@ -140,37 +153,52 @@ internal fun NowPlayingScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // Sleeve card pairs background + foreground from the same Palette swatch when available.
+        // Sleeve card or spinning Vinyl turntable.
         val sleeveBg = paletteColors?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surfaceContainerHigh
         val sleeveFg = paletteColors?.let { Color(it.foreground) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = sleeveBg,
-            contentColor = sleeveFg,
-            shadowElevation = 10.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .sizeIn(maxWidth = 320.dp)
-                .aspectRatio(1f),
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
+        if (isVinylStyle) {
+            VinylTurntable(
+                isPlaying = state.isPlaying,
+                artwork = artwork,
+                accentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sizeIn(maxWidth = 320.dp),
+            )
+        } else {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = sleeveBg,
+                contentColor = sleeveFg,
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sizeIn(maxWidth = 320.dp)
+                    .aspectRatio(1f),
             ) {
-                VinylPlaceholderDisc(
-                    ringColor = sleeveFg.copy(alpha = 0.2f),
-                    labelColor = MaterialTheme.colorScheme.primary,
-                    spindleColor = sleeveBg,
-                )
-                if (artwork != null) {
-                    AsyncImage(
-                        model = artwork,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(24.dp)),
-                    )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (artwork?.useGeneratedArt == true && artwork.fallbackTitle.isNotBlank()) {
+                        GeneratedArtworkBox(title = artwork.fallbackTitle, modifier = Modifier.fillMaxSize())
+                    } else {
+                        VinylPlaceholderDisc(
+                            ringColor = sleeveFg.copy(alpha = 0.2f),
+                            labelColor = MaterialTheme.colorScheme.primary,
+                            spindleColor = sleeveBg,
+                        )
+                        if (artwork != null) {
+                            AsyncImage(
+                                model = artwork,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(24.dp)),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -223,7 +251,7 @@ internal fun NowPlayingScreen(
                 val pending = dragState
                 dragState = null
                 if (pending != null && pending.first == currentTrackKey) {
-                    onSeek(pending.second.toLong())
+                    onSeek(pending.second.toLong(), pending.first.first, pending.first.second)
                 }
             },
             valueRange = 0f..safeDuration,
@@ -343,9 +371,50 @@ internal fun NowPlayingScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = isVinylStyle,
+                onClick = onToggleVinylStyle,
+                label = {
+                    Text(
+                        stringResource(
+                            if (isVinylStyle) R.string.player_style_vinyl else R.string.player_style_default,
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(VinylIcons.Album, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+            val sleepActive = state.sleepTimerEndOfTrack || state.sleepTimerRemainingMs != null
+            FilterChip(
+                selected = sleepActive,
+                onClick = { showSleepDialog = true },
+                enabled = state.isConnected,
+                label = {
+                    val remaining = state.sleepTimerRemainingMs
+                    Text(
+                        when {
+                            state.sleepTimerEndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+                            remaining != null -> stringResource(R.string.sleep_timer_remaining, formatPlaybackTime(remaining))
+                            else -> stringResource(R.string.sleep_timer_title)
+                        },
+                    )
+                },
+                leadingIcon = {
+                    Icon(VinylIcons.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+        }
 
         if (state.isShuffling || state.repeatMode != Player.REPEAT_MODE_OFF) {
+            Spacer(Modifier.height(8.dp))
             val statusLabels = buildList {
                 if (state.isShuffling) add(stringResource(R.string.player_shuffle))
                 if (state.repeatMode == Player.REPEAT_MODE_ONE) add(stringResource(R.string.player_repeat_one))
@@ -358,6 +427,50 @@ internal fun NowPlayingScreen(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+
+    if (showSleepDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepDialog = false },
+            title = { Text(stringResource(R.string.sleep_timer_title)) },
+            text = {
+                Column {
+                    val presets = listOf(15, 30, 45, 60)
+                    for (minutes in presets) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.sleep_timer_minutes, minutes)) },
+                            modifier = Modifier.clickable {
+                                onSetSleepTimer(minutes * 60_000L)
+                                showSleepDialog = false
+                            },
+                        )
+                    }
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.sleep_timer_end_of_track)) },
+                        modifier = Modifier.clickable {
+                            onSetSleepTimerEndOfTrack()
+                            showSleepDialog = false
+                        },
+                    )
+                    if (state.sleepTimerEndOfTrack || state.sleepTimerRemainingMs != null) {
+                        ListItem(
+                            headlineContent = {
+                                Text(stringResource(R.string.sleep_timer_off), color = MaterialTheme.colorScheme.error)
+                            },
+                            modifier = Modifier.clickable {
+                                onCancelSleepTimer()
+                                showSleepDialog = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepDialog = false }) {
+                    Text(stringResource(R.string.playlist_close))
+                }
+            },
+        )
     }
 }
 
@@ -418,7 +531,7 @@ private fun NowPlayingLightPreview() {
                 onPlayPause = {},
                 onNext = {},
                 onPrevious = {},
-                onSeek = {},
+                onSeek = { _, _, _ -> },
                 onRepeat = {},
                 onShuffle = {},
                 onBack = {},
@@ -447,7 +560,7 @@ private fun NowPlayingDarkPreview() {
                 onPlayPause = {},
                 onNext = {},
                 onPrevious = {},
-                onSeek = {},
+                onSeek = { _, _, _ -> },
                 onRepeat = {},
                 onShuffle = {},
                 onBack = {},

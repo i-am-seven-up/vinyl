@@ -1,16 +1,37 @@
 package com.vinyl.shared.database
 
-import androidx.room.*
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "playlists")
-internal data class Playlist(@PrimaryKey val id: String, val name: String)
+internal data class Playlist(
+    @PrimaryKey val id: String,
+    val name: String,
+    val coverPath: String? = null,
+)
 
-@Entity(tableName = "playlist_songs", foreignKeys = [
-    ForeignKey(entity = Playlist::class, parentColumns = ["id"], childColumns = ["playlistId"], onDelete = ForeignKey.CASCADE),
-    ForeignKey(entity = Song::class, parentColumns = ["contentUri"], childColumns = ["songUri"], onDelete = ForeignKey.CASCADE),
-], indices = [Index("playlistId"), Index("songUri")])
-internal data class PlaylistItem(@PrimaryKey val id: String, val playlistId: String, val songUri: String, val position: Int)
+@Entity(
+    tableName = "playlist_songs",
+    foreignKeys = [
+        ForeignKey(entity = Playlist::class, parentColumns = ["id"], childColumns = ["playlistId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Song::class, parentColumns = ["contentUri"], childColumns = ["songUri"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("playlistId"), Index("songUri")],
+)
+internal data class PlaylistItem(
+    @PrimaryKey val id: String,
+    val playlistId: String,
+    val songUri: String,
+    val position: Int,
+)
 
 internal data class PlaylistSong(@Embedded val item: PlaylistItem, @Embedded(prefix = "song_") val song: Song)
 
@@ -34,6 +55,8 @@ internal abstract class PlaylistDao {
     @Insert protected abstract suspend fun insertPlaylist(playlist: Playlist)
     @Query("UPDATE playlists SET name = :name WHERE id = :id")
     protected abstract suspend fun updateName(id: String, name: String)
+    @Query("UPDATE playlists SET coverPath = :coverPath WHERE id = :id")
+    protected abstract suspend fun updateCover(id: String, coverPath: String?)
     @Query("DELETE FROM playlists WHERE id = :id")
     abstract suspend fun deletePlaylist(id: String)
     @Query("SELECT * FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position, id")
@@ -57,10 +80,26 @@ internal abstract class PlaylistDao {
     }
 
     @Transaction
+    open suspend fun setCoverPath(id: String, coverPath: String?) {
+        checkNotNull(findPlaylist(id)) { "Playlist đã bị xóa" }
+        updateCover(id, coverPath)
+    }
+
+    @Transaction
     open suspend fun addSong(playlistId: String, itemId: String, songUri: String) {
         checkNotNull(findPlaylist(playlistId)) { "Playlist đã bị xóa" }
         val items = getItems(playlistId)
         insertItem(PlaylistItem(itemId, playlistId, songUri, (items.maxOfOrNull { it.position } ?: -1) + 1))
+    }
+
+    @Transaction
+    open suspend fun addSongs(playlistId: String, entries: List<Pair<String, String>>) {
+        if (entries.isEmpty()) return
+        checkNotNull(findPlaylist(playlistId)) { "Playlist đã bị xóa" }
+        var nextPos = (getItems(playlistId).maxOfOrNull { it.position } ?: -1) + 1
+        for ((itemId, songUri) in entries) {
+            insertItem(PlaylistItem(itemId, playlistId, songUri, nextPos++))
+        }
     }
 
     @Transaction

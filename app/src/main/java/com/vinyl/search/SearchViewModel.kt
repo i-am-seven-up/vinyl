@@ -31,6 +31,7 @@ internal class SearchViewModel(private val repository: LibraryRepository, privat
         if (query == uiState.value.query) return
         savedState["query"] = query
         mutableUiState.update { it.copy(query = query, songs = emptyList(), isLoading = query.isNotBlank(), errorMessage = null) }
+        if (searchJob?.isActive != true) observeResults()
     }
 
     fun retry() {
@@ -41,18 +42,35 @@ internal class SearchViewModel(private val repository: LibraryRepository, privat
     private fun observeResults() {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            try {
-                savedState.getStateFlow("query", "").debounce(300).flatMapLatest { query ->
-                    if (query.isBlank()) flowOf(query to emptyList())
-                    else repository.observeSearchSongs(query).map { query to it }
-                }.collect { (query, songs) ->
-                    // A result from before the debounce must not replace a newer query.
-                    if (query == uiState.value.query) mutableUiState.update { it.copy(songs = songs, isLoading = false, errorMessage = null) }
+            savedState.getStateFlow("query", "").debounce(300).flatMapLatest { query ->
+                if (query.isBlank()) {
+                    flowOf(SearchBatch.Success(query, emptyList()))
+                } else {
+                    repository.observeSearchSongs(query)
+                        .map<List<Song>, SearchBatch> { SearchBatch.Success(query, it) }
+                        .catch { error ->
+                            if (error is CancellationException) throw error
+                            emit(SearchBatch.Failure(query, error.message ?: "Không tìm được nhạc"))
+                        }
                 }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                mutableUiState.update { it.copy(isLoading = false, errorMessage = error.message ?: "Không tìm được nhạc") }
+            }.collect { batch ->
+                // A result from before the debounce must not replace a newer query.
+                if (batch.query != uiState.value.query) return@collect
+                when (batch) {
+                    is SearchBatch.Success -> mutableUiState.update {
+                        it.copy(songs = batch.songs, isLoading = false, errorMessage = null)
+                    }
+                    is SearchBatch.Failure -> mutableUiState.update {
+                        it.copy(songs = emptyList(), isLoading = false, errorMessage = batch.message)
+                    }
+                }
             }
         }
     }
+}
+
+private sealed interface SearchBatch {
+    val query: String
+    data class Success(override val query: String, val songs: List<Song>) : SearchBatch
+    data class Failure(override val query: String, val message: String) : SearchBatch
 }

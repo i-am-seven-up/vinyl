@@ -2,10 +2,10 @@ package com.vinyl.shared.database
 
 import androidx.room.Dao
 import androidx.room.Entity
-import androidx.room.Upsert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "songs")
@@ -35,15 +35,33 @@ internal data class AlbumSummary(
     val artworkVersion: Long,
     val relativePath: String?,
     val volumeName: String,
+    val year: Int? = null,
+    val customArtPath: String? = null,
+    val useGeneratedArt: Boolean = false,
+    val playerStyle: String = PLAYER_STYLE_DEFAULT,
+    val overrideVersion: Long = 0L,
 )
 
 @Dao
 internal abstract class SongDao {
     @Query("""
-        SELECT albumId, MIN(album) AS title, MIN(artist) AS artist, COUNT(*) AS songCount,
-            MIN(contentUri) AS artworkUri, MAX(dateModified) AS artworkVersion,
-            MIN(relativePath) AS relativePath, MIN(volumeName) AS volumeName
-        FROM songs GROUP BY albumId ORDER BY MIN(albumNorm), albumId
+        SELECT s.albumId,
+            COALESCE(o.title, MIN(s.album)) AS title,
+            COALESCE(o.artist, MIN(s.artist)) AS artist,
+            COUNT(*) AS songCount,
+            MIN(s.contentUri) AS artworkUri,
+            MAX(s.dateModified) AS artworkVersion,
+            MIN(s.relativePath) AS relativePath,
+            MIN(s.volumeName) AS volumeName,
+            o.year AS year,
+            o.customArtPath AS customArtPath,
+            COALESCE(o.useGeneratedArt, 0) AS useGeneratedArt,
+            COALESCE(o.playerStyle, 'default') AS playerStyle,
+            COALESCE(o.updatedAtMs, 0) AS overrideVersion
+        FROM songs s
+        LEFT JOIN album_overrides o ON o.albumId = s.albumId
+        GROUP BY s.albumId
+        ORDER BY LOWER(COALESCE(o.title, MIN(s.albumNorm))), s.albumId
     """)
     abstract fun observeAlbums(): Flow<List<AlbumSummary>>
 

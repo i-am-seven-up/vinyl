@@ -31,7 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,17 +51,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.vinyl.BuildConfig
 import com.vinyl.R
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
+import kotlin.math.roundToInt
 
 @Composable
 internal fun SettingsRoute(
     state: SettingsUiState,
     onTheme: (AppTheme) -> Unit,
+    onCrossfadeDuration: (Int) -> Unit,
+    onCrossfadeSkipSameAlbum: (Boolean) -> Unit,
     onScan: () -> Unit,
     onRetry: () -> Unit,
     onHistory: () -> Unit,
+    onDebug: () -> Unit,
 ) {
     val context = LocalContext.current
     val permission = if (Build.VERSION.SDK_INT >= 33) {
@@ -81,6 +88,8 @@ internal fun SettingsRoute(
         state = state,
         hasPermission = hasPermission,
         onTheme = onTheme,
+        onCrossfadeDuration = onCrossfadeDuration,
+        onCrossfadeSkipSameAlbum = onCrossfadeSkipSameAlbum,
         onScan = onScan,
         onRetry = onRetry,
         onPermission = { launcher.launch(permission) },
@@ -88,6 +97,7 @@ internal fun SettingsRoute(
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
         },
         onHistory = onHistory,
+        onDebug = if (BuildConfig.DEBUG) onDebug else null,
     )
 }
 
@@ -101,6 +111,9 @@ internal fun SettingsScreen(
     onPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     onHistory: () -> Unit = {},
+    onCrossfadeDuration: (Int) -> Unit = {},
+    onCrossfadeSkipSameAlbum: (Boolean) -> Unit = {},
+    onDebug: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -251,6 +264,105 @@ internal fun SettingsScreen(
                         text = stringResource(R.string.settings_scan_done),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(VinylIcons.Tune, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.settings_crossfade_section), style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    text = if (state.crossfadeDurationSec == 0) {
+                        stringResource(R.string.settings_crossfade_off)
+                    } else {
+                        stringResource(R.string.settings_crossfade_duration, state.crossfadeDurationSec)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Slider(
+                    value = state.crossfadeDurationSec.toFloat(),
+                    onValueChange = { onCrossfadeDuration(it.roundToInt()) },
+                    valueRange = 0f..SettingsStore.MAX_CROSSFADE_SECONDS.toFloat(),
+                    steps = SettingsStore.MAX_CROSSFADE_SECONDS - 1,
+                    enabled = !state.isLoading,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_crossfade_same_album), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = stringResource(R.string.settings_crossfade_same_album_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.crossfadeSkipSameAlbum,
+                        onCheckedChange = onCrossfadeSkipSameAlbum,
+                        enabled = !state.isLoading && state.crossfadeDurationSec > 0,
+                    )
+                }
+            }
+        }
+
+        if (onDebug != null) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable(onClick = onDebug),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = VinylIcons.BugReport,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.settings_debug_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = stringResource(R.string.settings_debug_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = VinylIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

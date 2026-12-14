@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -41,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -70,7 +72,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.vinyl.R
+import com.vinyl.personalization.GeneratedArtworkBox
 import com.vinyl.shared.database.AlbumSummary
+import com.vinyl.shared.database.Playlist
 import com.vinyl.shared.database.Song
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
@@ -83,6 +87,11 @@ internal fun AlbumsRoute(
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors?,
+    sortDescending: Boolean = false,
+    onSortDescendingChange: (Boolean) -> Unit = {},
+    onEditAlbum: (String) -> Unit = {},
+    playlists: List<Playlist> = emptyList(),
+    onAddSongToPlaylist: (playlistId: String, songUri: String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -112,6 +121,11 @@ internal fun AlbumsRoute(
         onPlayNext = onPlayNext,
         onAddToQueue = onAddToQueue,
         findArtworkColors = findArtworkColors,
+        sortDescending = sortDescending,
+        onSortDescendingChange = onSortDescendingChange,
+        onEditAlbum = onEditAlbum,
+        playlists = playlists,
+        onAddSongToPlaylist = onAddSongToPlaylist,
     )
 }
 
@@ -128,15 +142,21 @@ internal fun AlbumsScreen(
     onPlayNext: (Song) -> Unit = {},
     onAddToQueue: (Song) -> Unit = {},
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors? = { null },
+    sortDescending: Boolean = false,
+    onSortDescendingChange: (Boolean) -> Unit = {},
+    onEditAlbum: (String) -> Unit = {},
+    playlists: List<Playlist> = emptyList(),
+    onAddSongToPlaylist: (playlistId: String, songUri: String) -> Unit = { _, _ -> },
 ) {
     var mode by rememberSaveable { mutableStateOf("albums") }
-    var descending by rememberSaveable { mutableStateOf(false) }
     var artistId by rememberSaveable { mutableStateOf<String?>(null) }
-    val sortedAlbums = remember(uiState.albums, descending) { if (descending) uiState.albums.reversed() else uiState.albums }
-    val sortedSongs = remember(uiState.allSongs, descending) { if (descending) uiState.allSongs.reversed() else uiState.allSongs }
-    val artists = remember(uiState.allSongs, descending) {
+    var playlistPickerSong by remember { mutableStateOf<Song?>(null) }
+    val albumsById = remember(uiState.albums) { uiState.albums.associateBy { it.albumId } }
+    val sortedAlbums = remember(uiState.albums, sortDescending) { if (sortDescending) uiState.albums.reversed() else uiState.albums }
+    val sortedSongs = remember(uiState.allSongs, sortDescending) { if (sortDescending) uiState.allSongs.reversed() else uiState.allSongs }
+    val artists = remember(uiState.allSongs, sortDescending) {
         val grouped = uiState.allSongs.groupBy { it.artistId }.values.sortedBy { it.first().artistNorm }
-        if (descending) grouped.reversed() else grouped
+        if (sortDescending) grouped.reversed() else grouped
     }
     BackHandler(artistId != null) { artistId = null }
     val selectedAlbum = uiState.albums.find { it.albumId == uiState.selectedAlbumId }
@@ -267,10 +287,10 @@ internal fun AlbumsScreen(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = { descending = !descending }) {
+                    TextButton(onClick = { onSortDescendingChange(!sortDescending) }) {
                         Icon(VinylIcons.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(if (descending) R.string.library_sort_desc else R.string.library_sort_asc))
+                        Text(stringResource(if (sortDescending) R.string.library_sort_desc else R.string.library_sort_asc))
                     }
                 }
             }
@@ -293,10 +313,12 @@ internal fun AlbumsScreen(
 
                     "songs" -> LibrarySongs(
                         songs = sortedSongs,
+                        albumsById = albumsById,
                         canPlay = canPlay,
                         onPlaySongs = onPlaySongs,
                         onPlayNext = onPlayNext,
                         onAddToQueue = onAddToQueue,
+                        onAddToPlaylist = if (playlists.isNotEmpty()) { song -> playlistPickerSong = song } else null,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -319,10 +341,12 @@ internal fun AlbumsScreen(
                         } else {
                             LibrarySongs(
                                 songs = artistSongs,
+                                albumsById = albumsById,
                                 canPlay = canPlay,
                                 onPlaySongs = onPlaySongs,
                                 onPlayNext = onPlayNext,
                                 onAddToQueue = onAddToQueue,
+                                onAddToPlaylist = if (playlists.isNotEmpty()) { song -> playlistPickerSong = song } else null,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -335,6 +359,7 @@ internal fun AlbumsScreen(
                     album = selectedAlbum,
                     canPlay = canPlay && uiState.songs.isNotEmpty(),
                     onPlayAll = { onPlaySongs(uiState.songs, 0) },
+                    onEdit = { onEditAlbum(selectedAlbum.albumId) },
                 )
             }
             if (uiState.songs.isEmpty()) {
@@ -342,14 +367,42 @@ internal fun AlbumsScreen(
             } else {
                 LibrarySongs(
                     songs = uiState.songs,
+                    albumsById = albumsById,
                     canPlay = canPlay,
                     onPlaySongs = onPlaySongs,
                     onPlayNext = onPlayNext,
                     onAddToQueue = onAddToQueue,
+                    onAddToPlaylist = if (playlists.isNotEmpty()) { song -> playlistPickerSong = song } else null,
                     modifier = Modifier.weight(1f),
                 )
             }
         }
+    }
+
+    val songForPlaylist = playlistPickerSong
+    if (songForPlaylist != null) {
+        AlertDialog(
+            onDismissRequest = { playlistPickerSong = null },
+            title = { Text(stringResource(R.string.song_add_to_playlist)) },
+            text = {
+                LazyColumn {
+                    items(playlists, key = { it.id }) { playlist ->
+                        ListItem(
+                            headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.clickable {
+                                onAddSongToPlaylist(playlist.id, songForPlaylist.contentUri)
+                                playlistPickerSong = null
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { playlistPickerSong = null }) {
+                    Text(stringResource(R.string.playlist_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -453,15 +506,23 @@ private fun LibraryEmptyState(message: String) {
     }
 }
 
+internal fun AlbumSummary.toArtworkRequest(): ArtworkRequest = ArtworkRequest(
+    songUri = artworkUri,
+    version = artworkVersion + overrideVersion,
+    relativePath = relativePath,
+    volumeName = volumeName,
+    customArtPath = customArtPath,
+    useGeneratedArt = useGeneratedArt,
+    fallbackTitle = title,
+)
+
 @Composable
 private fun AlbumCard(
     album: AlbumSummary,
     onAlbumClick: (String) -> Unit,
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors?,
 ) {
-    val request = remember(album) {
-        ArtworkRequest(album.artworkUri, album.artworkVersion, album.relativePath, album.volumeName)
-    }
+    val request = remember(album) { album.toArtworkRequest() }
     val colors by produceState<ArtworkColors?>(null, request) { value = findArtworkColors(request) }
     val cardBg = colors?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surfaceContainerLow
     val cardFg = colors?.let { Color(it.foreground) } ?: MaterialTheme.colorScheme.onSurface
@@ -484,18 +545,22 @@ private fun AlbumCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = VinylIcons.Album,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(44.dp),
-                )
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (album.useGeneratedArt) {
+                    GeneratedArtworkBox(title = album.title, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(
+                        imageVector = VinylIcons.Album,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(44.dp),
+                    )
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Column(
                 modifier = Modifier.padding(12.dp),
@@ -508,7 +573,7 @@ private fun AlbumCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = album.artist,
+                    text = if (album.year != null) "${album.artist} · ${album.year}" else album.artist,
                     style = MaterialTheme.typography.bodySmall,
                     color = cardFg.copy(alpha = 0.8f),
                     maxLines = 1,
@@ -529,10 +594,9 @@ private fun AlbumDetailHeader(
     album: AlbumSummary,
     canPlay: Boolean,
     onPlayAll: () -> Unit,
+    onEdit: () -> Unit,
 ) {
-    val request = remember(album) {
-        ArtworkRequest(album.artworkUri, album.artworkVersion, album.relativePath, album.volumeName)
-    }
+    val request = remember(album) { album.toArtworkRequest() }
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -550,25 +614,29 @@ private fun AlbumDetailHeader(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = VinylIcons.Album,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(34.dp),
-                )
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (album.useGeneratedArt) {
+                    GeneratedArtworkBox(title = album.title, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(
+                        imageVector = VinylIcons.Album,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(34.dp),
+                    )
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = album.artist,
+                    text = if (album.year != null) "${album.artist} · ${album.year}" else album.artist,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -578,14 +646,22 @@ private fun AlbumDetailHeader(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(
-                    onClick = onPlayAll,
-                    enabled = canPlay,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(VinylIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.playlist_play))
+                    Button(
+                        onClick = onPlayAll,
+                        enabled = canPlay,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Icon(VinylIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.playlist_play))
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(VinylIcons.Edit, contentDescription = stringResource(R.string.album_edit_action))
+                    }
                 }
             }
         }
@@ -650,10 +726,12 @@ private fun ArtistRow(
 @Composable
 private fun LibrarySongs(
     songs: List<Song>,
+    albumsById: Map<String, AlbumSummary>,
     canPlay: Boolean,
     onPlaySongs: (List<Song>, Int) -> Unit,
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
+    onAddToPlaylist: ((Song) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -662,8 +740,17 @@ private fun LibrarySongs(
         contentPadding = PaddingValues(bottom = 12.dp),
     ) {
         itemsIndexed(songs, key = { _, song -> song.contentUri }) { index, song ->
-            val artwork = remember(song) {
-                ArtworkRequest(song.contentUri, song.dateModified, song.relativePath, song.volumeName)
+            val album = albumsById[song.albumId]
+            val artwork = remember(song, album) {
+                ArtworkRequest(
+                    songUri = song.contentUri,
+                    version = song.dateModified + (album?.overrideVersion ?: 0L),
+                    relativePath = song.relativePath,
+                    volumeName = song.volumeName,
+                    customArtPath = album?.customArtPath,
+                    useGeneratedArt = album?.useGeneratedArt ?: false,
+                    fallbackTitle = album?.title ?: song.album,
+                )
             }
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -733,6 +820,12 @@ private fun LibrarySongs(
                                 text = { Text(stringResource(R.string.queue_add)) },
                                 onClick = { expanded = false; onAddToQueue(song) },
                             )
+                            if (onAddToPlaylist != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.song_add_to_playlist)) },
+                                    onClick = { expanded = false; onAddToPlaylist(song) },
+                                )
+                            }
                         }
                     }
                 }
