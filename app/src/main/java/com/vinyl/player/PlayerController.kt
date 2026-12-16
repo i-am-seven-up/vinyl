@@ -76,9 +76,16 @@ internal class PlayerController(context: Context) {
             player.play()
         }
     }
+
     fun next() { requireController().seekToNextMediaItem() }
     fun previous() { requireController().seekToPrevious() }
-    fun seekTo(positionMs: Long) { requireController().seekTo(positionMs.coerceAtLeast(0)) }
+
+    fun seekTo(positionMs: Long, expectedIndex: Int? = null, expectedMediaId: String? = null) {
+        val player = requireController()
+        if (expectedIndex != null && player.currentMediaItemIndex != expectedIndex) return
+        if (expectedMediaId != null && player.currentMediaItem?.mediaId != expectedMediaId) return
+        player.seekTo(positionMs.coerceAtLeast(0))
+    }
     fun playNext(song: Song) {
         val player = requireController()
         player.addMediaItem(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, song.toMediaItem())
@@ -91,15 +98,18 @@ internal class PlayerController(context: Context) {
         player.prepare()
         player.play()
     }
+
     fun removeFromQueue(index: Int) {
         val player = requireController()
         require(index in 0 until player.mediaItemCount) { "Invalid queue index" }
         player.removeMediaItem(index)
     }
+
     fun setRepeatMode(mode: Int) {
         require(mode in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL)
         requireController().repeatMode = mode
     }
+
     fun setShuffle(enabled: Boolean) { requireController().shuffleModeEnabled = enabled }
     fun reportError(error: Exception) { mutableState.value = mutableState.value.copy(errorMessage = error.message ?: "Playback failed") }
 
@@ -109,6 +119,7 @@ internal class PlayerController(context: Context) {
     }
 
     private fun requireController(): MediaController = checkNotNull(controller) { "Player is not connected" }
+
     private fun updateState() {
         val player = controller ?: return
         mutableState.value = PlaybackUiState(

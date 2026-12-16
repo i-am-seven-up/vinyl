@@ -71,7 +71,7 @@ internal fun NowPlayingScreen(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onSeek: (Long) -> Unit,
+    onSeek: (Long, Int?, String?) -> Unit,
     onRepeat: (Int) -> Unit,
     onShuffle: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -223,7 +223,7 @@ internal fun NowPlayingScreen(
                 val pending = dragState
                 dragState = null
                 if (pending != null && pending.first == currentTrackKey) {
-                    onSeek(pending.second.toLong())
+                    onSeek(pending.second.toLong(), pending.first.first, pending.first.second)
                 }
             },
             valueRange = 0f..safeDuration,
@@ -418,7 +418,7 @@ private fun NowPlayingLightPreview() {
                 onPlayPause = {},
                 onNext = {},
                 onPrevious = {},
-                onSeek = {},
+                onSeek = { _, _, _ -> },
                 onRepeat = {},
                 onShuffle = {},
                 onBack = {},
@@ -447,7 +447,7 @@ private fun NowPlayingDarkPreview() {
                 onPlayPause = {},
                 onNext = {},
                 onPrevious = {},
-                onSeek = {},
+                onSeek = { _, _, _ -> },
                 onRepeat = {},
                 onShuffle = {},
                 onBack = {},

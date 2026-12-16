@@ -1,9 +1,9 @@
 package com.vinyl.player
 
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import com.vinyl.shared.database.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -38,7 +38,9 @@ internal class NowPlayingViewModel(private val controller: PlayerController) : V
     fun playPause() { runCommand(controller::playPause) }
     fun next() { runCommand(controller::next) }
     fun previous() { runCommand(controller::previous) }
-    fun seekTo(positionMs: Long) { runCommand { controller.seekTo(positionMs) } }
+    fun seekTo(positionMs: Long, expectedIndex: Int? = null, expectedMediaId: String? = null) {
+        runCommand { controller.seekTo(positionMs, expectedIndex, expectedMediaId) }
+    }
     fun setRepeatMode(mode: Int) { runCommand { controller.setRepeatMode(mode) } }
     fun setShuffle(enabled: Boolean) { runCommand { controller.setShuffle(enabled) } }
     suspend fun pollPosition() {
