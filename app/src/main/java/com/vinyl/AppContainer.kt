@@ -22,11 +22,16 @@ import com.vinyl.playlist.PlaylistsViewModel
 import com.vinyl.search.SearchViewModel
 import com.vinyl.settings.SettingsViewModel
 import com.vinyl.settings.settingsDataStore
+import com.vinyl.shared.database.MIGRATION_1_2
+import com.vinyl.shared.database.MIGRATION_2_3
+import com.vinyl.shared.database.MIGRATION_3_4
 import com.vinyl.shared.database.VinylDatabase
 
 internal class AppContainer(context: Context) {
-    private val database = Room.databaseBuilder(context, VinylDatabase::class.java, "vinyl.db").addMigrations(com.vinyl.shared.database.MIGRATION_1_2, com.vinyl.shared.database.MIGRATION_2_3).build()
     private val appContext = context.applicationContext
+    private val database = Room.databaseBuilder(appContext, VinylDatabase::class.java, "vinyl.db")
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .build()
 
     internal val playbackDao = database.playbackDao()
     private val settingsStore = com.vinyl.settings.SettingsStore(context.settingsDataStore)

@@ -5,11 +5,24 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Song::class, PlaybackSnapshot::class, PlaybackQueueItem::class, PlayEvent::class, Playlist::class, PlaylistItem::class], version = 3, exportSchema = true)
+@Database(
+    entities = [
+        Song::class,
+        PlaybackSnapshot::class,
+        PlaybackQueueItem::class,
+        PlayEvent::class,
+        Playlist::class,
+        PlaylistItem::class,
+        AlbumOverride::class,
+    ],
+    version = 4,
+    exportSchema = true,
+)
 internal abstract class VinylDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun songDao(): SongDao
     abstract fun playbackDao(): PlaybackDao
+    abstract fun albumOverrideDao(): AlbumOverrideDao
 }
 
 internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -26,5 +39,12 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("CREATE TABLE IF NOT EXISTS playlist_songs (id TEXT NOT NULL, playlistId TEXT NOT NULL, songUri TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(playlistId) REFERENCES playlists(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(songUri) REFERENCES songs(contentUri) ON UPDATE NO ACTION ON DELETE CASCADE)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_songs_playlistId ON playlist_songs(playlistId)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_songs_songUri ON playlist_songs(songUri)")
+    }
+}
+
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS album_overrides (albumId TEXT NOT NULL, title TEXT, artist TEXT, year INTEGER, customArtPath TEXT, useGeneratedArt INTEGER NOT NULL, playerStyle TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(albumId))")
+        db.execSQL("ALTER TABLE playlists ADD COLUMN coverPath TEXT")
     }
 }

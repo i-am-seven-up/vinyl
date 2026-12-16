@@ -63,7 +63,7 @@ internal class PlaylistDaoDeviceTest {
             legacy.execSQL("INSERT INTO play_events VALUES ('event','one',1000,500)")
             legacy.version = 2
         } finally { legacy.close() }
-        val db = Room.databaseBuilder(context, VinylDatabase::class.java, name).addMigrations(MIGRATION_2_3).build()
+        val db = Room.databaseBuilder(context, VinylDatabase::class.java, name).addMigrations(MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             assertEquals("Title", db.songDao().getSongs().single().title)
             assertEquals(1700L, db.playbackDao().findPlayback()?.snapshot?.positionMs)
