@@ -1,6 +1,7 @@
 package com.vinyl
 
 import android.content.Context
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -14,6 +15,8 @@ import com.vinyl.library.ArtworkPalette
 import com.vinyl.library.ArtworkStore
 import com.vinyl.library.LibraryRepository
 import com.vinyl.library.MediaStoreScanner
+import com.vinyl.personalization.AlbumEditViewModel
+import com.vinyl.personalization.PersonalizationRepository
 import com.vinyl.player.NowPlayingViewModel
 import com.vinyl.player.PlaybackStateStore
 import com.vinyl.player.PlayerController
@@ -26,6 +29,7 @@ import com.vinyl.shared.database.MIGRATION_1_2
 import com.vinyl.shared.database.MIGRATION_2_3
 import com.vinyl.shared.database.MIGRATION_3_4
 import com.vinyl.shared.database.VinylDatabase
+import java.io.File
 
 internal class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -41,6 +45,12 @@ internal class AppContainer(context: Context) {
     private val artworkStore = ArtworkStore(appContext.contentResolver)
     val artworkPalette = ArtworkPalette(artworkStore::findArtwork)
 
+    val personalizationRepository = PersonalizationRepository(
+        dao = database.albumOverrideDao(),
+        artworkStore = artworkStore,
+        artDirectory = File(appContext.filesDir, "album_art"),
+    )
+
     val settingsViewModelFactory = viewModelFactory {
         initializer { SettingsViewModel(settingsStore, libraryRepository) }
     }
@@ -50,6 +60,10 @@ internal class AppContainer(context: Context) {
     val searchViewModelFactory = viewModelFactory {
         initializer { SearchViewModel(libraryRepository, createSavedStateHandle()) }
     }
+    fun albumEditViewModelFactory(albumId: String): ViewModelProvider.Factory = viewModelFactory {
+        initializer { AlbumEditViewModel(albumId, libraryRepository, personalizationRepository) }
+    }
+
     val imageLoader = ImageLoader.Builder(appContext)
         .components {
             add(ArtworkKeyer())

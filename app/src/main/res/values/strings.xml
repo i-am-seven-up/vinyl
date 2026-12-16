@@ -90,4 +90,19 @@
     <string name="settings_history_subtitle">Xem lại các lượt nghe đã ghi nhận trên máy</string>
     <string name="settings_rescan_subtitle">Cập nhật bài hát mới hoặc đã xóa từ thiết bị</string>
     <string name="playlist_drag_hint">Nhấn giữ biểu tượng kéo hoặc dùng nút mũi tên để đổi thứ tự</string>
+    <string name="album_edit_action">Tùy chỉnh album</string>
+    <string name="album_edit_title">Tùy chỉnh album</string>
+    <string name="album_edit_name">Tên album</string>
+    <string name="album_edit_artist">Nghệ sĩ</string>
+    <string name="album_edit_year">Năm phát hành</string>
+    <string name="album_edit_pick_cover">Chọn ảnh bìa mới</string>
+    <string name="album_edit_generated_art">Dùng bìa tự sinh</string>
+    <string name="album_edit_generated_art_subtitle">Tự tạo bìa màu và chữ cái từ tên album</string>
+    <string name="album_edit_vinyl_style">Trình phát đĩa than Vinyl</string>
+    <string name="album_edit_vinyl_style_subtitle">Dùng đĩa than xoay khi nghe album này</string>
+    <string name="album_edit_reset">Khôi phục gốc</string>
+    <string name="album_edit_save">Lưu thay đổi</string>
+    <string name="crop_title">Cắt ảnh vuông</string>
+    <string name="crop_hint">Chụm hai ngón để phóng to và kéo để căn khung vuông</string>
+    <string name="crop_confirm">Áp dụng</string>
 </resources>

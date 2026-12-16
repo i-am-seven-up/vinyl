@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import com.vinyl.shared.database.AlbumSummary
 import com.vinyl.shared.database.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -30,9 +31,11 @@ internal class NowPlayingViewModel(private val controller: PlayerController) : V
     val uiState = controller.uiState
     init { controller.connect() }
     fun retryConnection() { controller.disconnect(); controller.connect() }
-    fun playSongs(songs: List<Song>, index: Int) { runCommand { controller.playSongs(songs, index) } }
-    fun playNext(song: Song) { runCommand { controller.playNext(song) } }
-    fun addToQueue(song: Song) { runCommand { controller.addToQueue(song) } }
+    fun playSongs(songs: List<Song>, index: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
+        runCommand { controller.playSongs(songs, index, albumsById) }
+    }
+    fun playNext(song: Song, album: AlbumSummary? = null) { runCommand { controller.playNext(song, album) } }
+    fun addToQueue(song: Song, album: AlbumSummary? = null) { runCommand { controller.addToQueue(song, album) } }
     fun removeFromQueue(index: Int) { runCommand { controller.removeFromQueue(index) } }
     fun playQueueItem(index: Int) { runCommand { controller.playQueueItem(index) } }
     fun playPause() { runCommand(controller::playPause) }

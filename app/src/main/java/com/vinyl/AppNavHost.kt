@@ -1,5 +1,6 @@
 package com.vinyl
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -16,14 +17,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.vinyl.history.HistoryRoute
 import com.vinyl.library.AlbumsRoute
 import com.vinyl.library.AlbumsViewModel
 import com.vinyl.library.ArtworkRequest
+import com.vinyl.personalization.AlbumEditRoute
 import com.vinyl.player.MiniPlayer
 import com.vinyl.player.NowPlayingScreen
 import com.vinyl.player.NowPlayingViewModel
@@ -53,19 +57,42 @@ internal fun AppNavHost(
     val preferences by settings.uiState.collectAsStateWithLifecycle()
     val playback by player.uiState.collectAsStateWithLifecycle()
     PlayerPositionEffect(player)
+
+    val albumsById = remember(libraryState.albums) { libraryState.albums.associateBy { it.albumId } }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppDestination.LIBRARY.route
     val isTopLevelTab = AppDestination.entries.any { it.route == currentRoute }
 
-    val currentArtwork = remember(playback.currentIndex, playback.queue, libraryState.allSongs) {
+    val currentSong = remember(playback.currentIndex, playback.queue, libraryState.allSongs) {
         val mediaId = playback.queue.getOrNull(playback.currentIndex)?.mediaId ?: return@remember null
-        val matched = libraryState.allSongs.find { it.contentUri == mediaId }
-        if (matched != null) {
-            ArtworkRequest(matched.contentUri, matched.dateModified, matched.relativePath, matched.volumeName)
+        libraryState.allSongs.find { it.contentUri == mediaId }
+    }
+    val currentAlbum = remember(currentSong, albumsById) {
+        currentSong?.let { albumsById[it.albumId] }
+    }
+
+    val currentArtwork = remember(playback.currentIndex, playback.queue, currentSong, currentAlbum) {
+        val mediaId = playback.queue.getOrNull(playback.currentIndex)?.mediaId ?: return@remember null
+        if (currentSong != null) {
+            ArtworkRequest(
+                songUri = currentSong.contentUri,
+                version = currentSong.dateModified + (currentAlbum?.overrideVersion ?: 0L),
+                relativePath = currentSong.relativePath,
+                volumeName = currentSong.volumeName,
+                customArtPath = currentAlbum?.customArtPath,
+                useGeneratedArt = currentAlbum?.useGeneratedArt ?: false,
+                fallbackTitle = currentAlbum?.title ?: currentSong.album,
+            )
         } else {
             ArtworkRequest(mediaId, 0L, null, "")
         }
+    }
+
+    val resolvedPlayback = remember(playback, currentAlbum) {
+        if (currentAlbum == null) playback
+        else playback.copy(artist = currentAlbum.artist.ifBlank { playback.artist })
     }
 
     Scaffold(
@@ -73,7 +100,7 @@ internal fun AppNavHost(
             Column {
                 if (currentRoute != "nowPlaying") {
                     MiniPlayer(
-                        state = playback,
+                        state = resolvedPlayback,
                         onOpen = { navController.navigate("nowPlaying") { launchSingleTop = true } },
                         onPlayPause = player::playPause,
                         onRetry = player::retryConnection,
@@ -111,12 +138,24 @@ internal fun AppNavHost(
             composable(AppDestination.LIBRARY.route) {
                 AlbumsRoute(
                     viewModel = library,
-                    onPlaySongs = player::playSongs,
+                    onPlaySongs = { songs, index -> player.playSongs(songs, index, albumsById) },
                     canPlay = playback.isConnected,
-                    onPlayNext = player::playNext,
-                    onAddToQueue = player::addToQueue,
+                    onPlayNext = { song -> player.playNext(song, albumsById[song.albumId]) },
+                    onAddToQueue = { song -> player.addToQueue(song, albumsById[song.albumId]) },
                     findArtworkColors = appContainer.artworkPalette::findColors,
+                    onEditAlbum = { albumId ->
+                        navController.navigate("albumEdit/${Uri.encode(albumId)}") { launchSingleTop = true }
+                    },
                 )
+            }
+            composable(
+                route = "albumEdit/{albumId}",
+                arguments = listOf(navArgument("albumId") { type = NavType.StringType }),
+            ) { entry ->
+                val encoded = entry.arguments?.getString("albumId").orEmpty()
+                val albumId = remember(encoded) { Uri.decode(encoded) }
+                val factory = remember(albumId) { appContainer.albumEditViewModelFactory(albumId) }
+                AlbumEditRoute(factory = factory, onBack = { navController.popBackStack() })
             }
             composable("history") {
                 HistoryRoute(appContainer.historyViewModelFactory, onBack = { navController.popBackStack() })
@@ -131,7 +170,7 @@ internal fun AppNavHost(
             }
             composable("nowPlaying") {
                 NowPlayingScreen(
-                    state = playback,
+                    state = resolvedPlayback,
                     onPlayPause = player::playPause,
                     onNext = player::next,
                     onPrevious = player::previous,

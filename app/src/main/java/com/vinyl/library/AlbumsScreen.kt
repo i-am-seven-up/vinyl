@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.vinyl.R
+import com.vinyl.personalization.GeneratedArtworkBox
 import com.vinyl.shared.database.AlbumSummary
 import com.vinyl.shared.database.Song
 import com.vinyl.shared.ui.VinylIcons
@@ -83,6 +84,7 @@ internal fun AlbumsRoute(
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors?,
+    onEditAlbum: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -112,6 +114,7 @@ internal fun AlbumsRoute(
         onPlayNext = onPlayNext,
         onAddToQueue = onAddToQueue,
         findArtworkColors = findArtworkColors,
+        onEditAlbum = onEditAlbum,
     )
 }
 
@@ -128,6 +131,7 @@ internal fun AlbumsScreen(
     onPlayNext: (Song) -> Unit = {},
     onAddToQueue: (Song) -> Unit = {},
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors? = { null },
+    onEditAlbum: (String) -> Unit = {},
 ) {
     var mode by rememberSaveable { mutableStateOf("albums") }
     var descending by rememberSaveable { mutableStateOf(false) }
@@ -135,6 +139,7 @@ internal fun AlbumsScreen(
     val sortedAlbums = remember(uiState.albums, descending) { if (descending) uiState.albums.reversed() else uiState.albums }
     val sortedSongs = remember(uiState.allSongs, descending) { if (descending) uiState.allSongs.reversed() else uiState.allSongs }
     val artists = remember(uiState.allSongs, descending) {
+    val albumsById = remember(uiState.albums) { uiState.albums.associateBy { it.albumId } }
         val grouped = uiState.allSongs.groupBy { it.artistId }.values.sortedBy { it.first().artistNorm }
         if (descending) grouped.reversed() else grouped
     }
@@ -293,6 +298,7 @@ internal fun AlbumsScreen(
 
                     "songs" -> LibrarySongs(
                         songs = sortedSongs,
+                        albumsById = albumsById,
                         canPlay = canPlay,
                         onPlaySongs = onPlaySongs,
                         onPlayNext = onPlayNext,
@@ -319,6 +325,7 @@ internal fun AlbumsScreen(
                         } else {
                             LibrarySongs(
                                 songs = artistSongs,
+                                albumsById = albumsById,
                                 canPlay = canPlay,
                                 onPlaySongs = onPlaySongs,
                                 onPlayNext = onPlayNext,
@@ -335,6 +342,7 @@ internal fun AlbumsScreen(
                     album = selectedAlbum,
                     canPlay = canPlay && uiState.songs.isNotEmpty(),
                     onPlayAll = { onPlaySongs(uiState.songs, 0) },
+                    onEdit = { onEditAlbum(selectedAlbum.albumId) },
                 )
             }
             if (uiState.songs.isEmpty()) {
@@ -342,6 +350,7 @@ internal fun AlbumsScreen(
             } else {
                 LibrarySongs(
                     songs = uiState.songs,
+                    albumsById = albumsById,
                     canPlay = canPlay,
                     onPlaySongs = onPlaySongs,
                     onPlayNext = onPlayNext,
@@ -453,15 +462,23 @@ private fun LibraryEmptyState(message: String) {
     }
 }
 
+internal fun AlbumSummary.toArtworkRequest(): ArtworkRequest = ArtworkRequest(
+    songUri = artworkUri,
+    version = artworkVersion + overrideVersion,
+    relativePath = relativePath,
+    volumeName = volumeName,
+    customArtPath = customArtPath,
+    useGeneratedArt = useGeneratedArt,
+    fallbackTitle = title,
+)
+
 @Composable
 private fun AlbumCard(
     album: AlbumSummary,
     onAlbumClick: (String) -> Unit,
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors?,
 ) {
-    val request = remember(album) {
-        ArtworkRequest(album.artworkUri, album.artworkVersion, album.relativePath, album.volumeName)
-    }
+    val request = remember(album) { album.toArtworkRequest() }
     val colors by produceState<ArtworkColors?>(null, request) { value = findArtworkColors(request) }
     val cardBg = colors?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surfaceContainerLow
     val cardFg = colors?.let { Color(it.foreground) } ?: MaterialTheme.colorScheme.onSurface
@@ -484,18 +501,22 @@ private fun AlbumCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = VinylIcons.Album,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(44.dp),
-                )
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (album.useGeneratedArt) {
+                    GeneratedArtworkBox(title = album.title, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(
+                        imageVector = VinylIcons.Album,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(44.dp),
+                    )
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Column(
                 modifier = Modifier.padding(12.dp),
@@ -508,7 +529,7 @@ private fun AlbumCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = album.artist,
+                    text = if (album.year != null) "${album.artist} · ${album.year}" else album.artist,
                     style = MaterialTheme.typography.bodySmall,
                     color = cardFg.copy(alpha = 0.8f),
                     maxLines = 1,
@@ -529,10 +550,9 @@ private fun AlbumDetailHeader(
     album: AlbumSummary,
     canPlay: Boolean,
     onPlayAll: () -> Unit,
+    onEdit: () -> Unit,
 ) {
-    val request = remember(album) {
-        ArtworkRequest(album.artworkUri, album.artworkVersion, album.relativePath, album.volumeName)
-    }
+    val request = remember(album) { album.toArtworkRequest() }
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -550,25 +570,29 @@ private fun AlbumDetailHeader(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = VinylIcons.Album,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(34.dp),
-                )
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (album.useGeneratedArt) {
+                    GeneratedArtworkBox(title = album.title, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(
+                        imageVector = VinylIcons.Album,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(34.dp),
+                    )
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = album.artist,
+                    text = if (album.year != null) "${album.artist} · ${album.year}" else album.artist,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -578,14 +602,22 @@ private fun AlbumDetailHeader(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(
-                    onClick = onPlayAll,
-                    enabled = canPlay,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(VinylIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.playlist_play))
+                    Button(
+                        onClick = onPlayAll,
+                        enabled = canPlay,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Icon(VinylIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.playlist_play))
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(VinylIcons.Edit, contentDescription = stringResource(R.string.album_edit_action))
+                    }
                 }
             }
         }
@@ -650,6 +682,7 @@ private fun ArtistRow(
 @Composable
 private fun LibrarySongs(
     songs: List<Song>,
+    albumsById: Map<String, AlbumSummary>,
     canPlay: Boolean,
     onPlaySongs: (List<Song>, Int) -> Unit,
     onPlayNext: (Song) -> Unit,
@@ -662,8 +695,17 @@ private fun LibrarySongs(
         contentPadding = PaddingValues(bottom = 12.dp),
     ) {
         itemsIndexed(songs, key = { _, song -> song.contentUri }) { index, song ->
-            val artwork = remember(song) {
-                ArtworkRequest(song.contentUri, song.dateModified, song.relativePath, song.volumeName)
+            val album = albumsById[song.albumId]
+            val artwork = remember(song, album) {
+                ArtworkRequest(
+                    songUri = song.contentUri,
+                    version = song.dateModified + (album?.overrideVersion ?: 0L),
+                    relativePath = song.relativePath,
+                    volumeName = song.volumeName,
+                    customArtPath = album?.customArtPath,
+                    useGeneratedArt = album?.useGeneratedArt ?: false,
+                    fallbackTitle = album?.title ?: song.album,
+                )
             }
             Surface(
                 shape = MaterialTheme.shapes.medium,

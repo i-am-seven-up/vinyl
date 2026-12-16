@@ -2,6 +2,7 @@ package com.vinyl.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -9,7 +10,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.vinyl.shared.database.AlbumSummary
 import com.vinyl.shared.database.Song
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -60,10 +63,10 @@ internal class PlayerController(context: Context) {
         mutableState.value = PlaybackUiState()
     }
 
-    fun playSongs(songs: List<Song>, startIndex: Int) {
+    fun playSongs(songs: List<Song>, startIndex: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
         require(songs.isNotEmpty() && startIndex in songs.indices) { "Invalid playback selection" }
         val player = requireController()
-        player.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0)
+        player.setMediaItems(songs.map { it.toMediaItem(albumsById[it.albumId]) }, startIndex, 0)
         player.prepare()
         player.play()
     }
@@ -86,11 +89,16 @@ internal class PlayerController(context: Context) {
         if (expectedMediaId != null && player.currentMediaItem?.mediaId != expectedMediaId) return
         player.seekTo(positionMs.coerceAtLeast(0))
     }
-    fun playNext(song: Song) {
+
+    fun playNext(song: Song, album: AlbumSummary? = null) {
         val player = requireController()
-        player.addMediaItem(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, song.toMediaItem())
+        player.addMediaItem(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, song.toMediaItem(album))
     }
-    fun addToQueue(song: Song) { requireController().addMediaItem(song.toMediaItem()) }
+
+    fun addToQueue(song: Song, album: AlbumSummary? = null) {
+        requireController().addMediaItem(song.toMediaItem(album))
+    }
+
     fun playQueueItem(index: Int) {
         val player = requireController()
         require(index in 0 until player.mediaItemCount) { "Invalid queue index" }
@@ -141,7 +149,23 @@ internal class PlayerController(context: Context) {
     }
 }
 
-internal fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
-    .setMediaId(contentUri).setUri(contentUri)
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).build())
-    .build()
+internal fun Song.toMediaItem(albumOverride: AlbumSummary? = null): MediaItem {
+    val resolvedAlbum = albumOverride?.title?.ifBlank { null } ?: album
+    val resolvedArtist = albumOverride?.artist?.ifBlank { null } ?: artist
+    val metaBuilder = MediaMetadata.Builder()
+        .setTitle(title)
+        .setArtist(resolvedArtist)
+        .setAlbumTitle(resolvedAlbum)
+    val customArt = albumOverride?.customArtPath
+    if (!customArt.isNullOrBlank()) {
+        val file = File(customArt)
+        if (file.isFile) {
+            metaBuilder.setArtworkUri(Uri.fromFile(file))
+        }
+    }
+    return MediaItem.Builder()
+        .setMediaId(contentUri)
+        .setUri(contentUri)
+        .setMediaMetadata(metaBuilder.build())
+        .build()
+}
