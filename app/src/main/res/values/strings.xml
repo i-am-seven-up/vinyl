@@ -105,4 +105,6 @@
     <string name="crop_title">Cắt ảnh vuông</string>
     <string name="crop_hint">Chụm hai ngón để phóng to và kéo để căn khung vuông</string>
     <string name="crop_confirm">Áp dụng</string>
+    <string name="player_style_vinyl">Chế độ đĩa than Vinyl</string>
+    <string name="player_style_default">Chế độ bìa chuẩn</string>
 </resources>

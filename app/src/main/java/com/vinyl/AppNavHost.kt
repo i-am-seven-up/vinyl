@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -37,7 +38,10 @@ import com.vinyl.playlist.PlaylistsRoute
 import com.vinyl.search.SearchRoute
 import com.vinyl.settings.SettingsRoute
 import com.vinyl.settings.SettingsViewModel
+import com.vinyl.shared.database.PLAYER_STYLE_DEFAULT
+import com.vinyl.shared.database.PLAYER_STYLE_VINYL
 import com.vinyl.shared.ui.VinylIcons
+import kotlinx.coroutines.launch
 
 private enum class AppDestination(val route: String, val titleRes: Int, val icon: ImageVector) {
     LIBRARY("library", R.string.library_title, VinylIcons.Library),
@@ -56,6 +60,7 @@ internal fun AppNavHost(
     val libraryState by library.uiState.collectAsStateWithLifecycle()
     val preferences by settings.uiState.collectAsStateWithLifecycle()
     val playback by player.uiState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
     PlayerPositionEffect(player)
 
     val albumsById = remember(libraryState.albums) { libraryState.albums.associateBy { it.albumId } }
@@ -169,6 +174,7 @@ internal fun AppNavHost(
                 )
             }
             composable("nowPlaying") {
+                val isVinyl = currentAlbum?.playerStyle == PLAYER_STYLE_VINYL
                 NowPlayingScreen(
                     state = resolvedPlayback,
                     onPlayPause = player::playPause,
@@ -181,6 +187,14 @@ internal fun AppNavHost(
                     onQueue = { navController.navigate("queue") { launchSingleTop = true } },
                     artwork = currentArtwork,
                     findArtworkColors = appContainer.artworkPalette::findColors,
+                    isVinylStyle = isVinyl,
+                    onToggleVinylStyle = {
+                        val albumId = currentSong?.albumId ?: return@NowPlayingScreen
+                        val nextStyle = if (isVinyl) PLAYER_STYLE_DEFAULT else PLAYER_STYLE_VINYL
+                        coroutineScope.launch {
+                            appContainer.personalizationRepository.setPlayerStyle(albumId, nextStyle)
+                        }
+                    },
                 )
             }
             composable(AppDestination.PLAYLISTS.route) {

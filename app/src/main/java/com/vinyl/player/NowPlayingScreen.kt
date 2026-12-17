@@ -18,7 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -54,6 +56,7 @@ import coil3.compose.AsyncImage
 import com.vinyl.R
 import com.vinyl.library.ArtworkColors
 import com.vinyl.library.ArtworkRequest
+import com.vinyl.personalization.GeneratedArtworkBox
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
 
@@ -78,6 +81,8 @@ internal fun NowPlayingScreen(
     onQueue: () -> Unit = {},
     artwork: ArtworkRequest? = null,
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors? = { null },
+    isVinylStyle: Boolean = false,
+    onToggleVinylStyle: () -> Unit = {},
 ) {
     val currentItem = state.queue.getOrNull(state.currentIndex)
     val albumTitle = currentItem?.mediaMetadata?.albumTitle?.toString().orEmpty()
@@ -140,37 +145,52 @@ internal fun NowPlayingScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // Sleeve card pairs background + foreground from the same Palette swatch when available.
+        // Sleeve card or spinning Vinyl turntable.
         val sleeveBg = paletteColors?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surfaceContainerHigh
         val sleeveFg = paletteColors?.let { Color(it.foreground) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = sleeveBg,
-            contentColor = sleeveFg,
-            shadowElevation = 10.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .sizeIn(maxWidth = 320.dp)
-                .aspectRatio(1f),
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
+        if (isVinylStyle) {
+            VinylTurntable(
+                isPlaying = state.isPlaying,
+                artwork = artwork,
+                accentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sizeIn(maxWidth = 320.dp),
+            )
+        } else {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = sleeveBg,
+                contentColor = sleeveFg,
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sizeIn(maxWidth = 320.dp)
+                    .aspectRatio(1f),
             ) {
-                VinylPlaceholderDisc(
-                    ringColor = sleeveFg.copy(alpha = 0.2f),
-                    labelColor = MaterialTheme.colorScheme.primary,
-                    spindleColor = sleeveBg,
-                )
-                if (artwork != null) {
-                    AsyncImage(
-                        model = artwork,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(24.dp)),
-                    )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (artwork?.useGeneratedArt == true && artwork.fallbackTitle.isNotBlank()) {
+                        GeneratedArtworkBox(title = artwork.fallbackTitle, modifier = Modifier.fillMaxSize())
+                    } else {
+                        VinylPlaceholderDisc(
+                            ringColor = sleeveFg.copy(alpha = 0.2f),
+                            labelColor = MaterialTheme.colorScheme.primary,
+                            spindleColor = sleeveBg,
+                        )
+                        if (artwork != null) {
+                            AsyncImage(
+                                model = artwork,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(24.dp)),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -343,9 +363,31 @@ internal fun NowPlayingScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = isVinylStyle,
+                onClick = onToggleVinylStyle,
+                label = {
+                    Text(
+                        stringResource(
+                            if (isVinylStyle) R.string.player_style_vinyl else R.string.player_style_default,
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(VinylIcons.Album, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+        }
 
         if (state.isShuffling || state.repeatMode != Player.REPEAT_MODE_OFF) {
+            Spacer(Modifier.height(8.dp))
             val statusLabels = buildList {
                 if (state.isShuffling) add(stringResource(R.string.player_shuffle))
                 if (state.repeatMode == Player.REPEAT_MODE_ONE) add(stringResource(R.string.player_repeat_one))
