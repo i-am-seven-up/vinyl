@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -41,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -72,6 +74,7 @@ import coil3.compose.AsyncImage
 import com.vinyl.R
 import com.vinyl.personalization.GeneratedArtworkBox
 import com.vinyl.shared.database.AlbumSummary
+import com.vinyl.shared.database.Playlist
 import com.vinyl.shared.database.Song
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
@@ -84,7 +87,11 @@ internal fun AlbumsRoute(
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors?,
+    sortDescending: Boolean = false,
+    onSortDescendingChange: (Boolean) -> Unit = {},
     onEditAlbum: (String) -> Unit = {},
+    playlists: List<Playlist> = emptyList(),
+    onAddSongToPlaylist: (playlistId: String, songUri: String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -114,7 +121,11 @@ internal fun AlbumsRoute(
         onPlayNext = onPlayNext,
         onAddToQueue = onAddToQueue,
         findArtworkColors = findArtworkColors,
+        sortDescending = sortDescending,
+        onSortDescendingChange = onSortDescendingChange,
         onEditAlbum = onEditAlbum,
+        playlists = playlists,
+        onAddSongToPlaylist = onAddSongToPlaylist,
     )
 }
 
@@ -131,17 +142,21 @@ internal fun AlbumsScreen(
     onPlayNext: (Song) -> Unit = {},
     onAddToQueue: (Song) -> Unit = {},
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors? = { null },
+    sortDescending: Boolean = false,
+    onSortDescendingChange: (Boolean) -> Unit = {},
     onEditAlbum: (String) -> Unit = {},
+    playlists: List<Playlist> = emptyList(),
+    onAddSongToPlaylist: (playlistId: String, songUri: String) -> Unit = { _, _ -> },
 ) {
     var mode by rememberSaveable { mutableStateOf("albums") }
-    var descending by rememberSaveable { mutableStateOf(false) }
     var artistId by rememberSaveable { mutableStateOf<String?>(null) }
-    val sortedAlbums = remember(uiState.albums, descending) { if (descending) uiState.albums.reversed() else uiState.albums }
-    val sortedSongs = remember(uiState.allSongs, descending) { if (descending) uiState.allSongs.reversed() else uiState.allSongs }
-    val artists = remember(uiState.allSongs, descending) {
+    var playlistPickerSong by remember { mutableStateOf<Song?>(null) }
     val albumsById = remember(uiState.albums) { uiState.albums.associateBy { it.albumId } }
+    val sortedAlbums = remember(uiState.albums, sortDescending) { if (sortDescending) uiState.albums.reversed() else uiState.albums }
+    val sortedSongs = remember(uiState.allSongs, sortDescending) { if (sortDescending) uiState.allSongs.reversed() else uiState.allSongs }
+    val artists = remember(uiState.allSongs, sortDescending) {
         val grouped = uiState.allSongs.groupBy { it.artistId }.values.sortedBy { it.first().artistNorm }
-        if (descending) grouped.reversed() else grouped
+        if (sortDescending) grouped.reversed() else grouped
     }
     BackHandler(artistId != null) { artistId = null }
     val selectedAlbum = uiState.albums.find { it.albumId == uiState.selectedAlbumId }
@@ -272,10 +287,10 @@ internal fun AlbumsScreen(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = { descending = !descending }) {
+                    TextButton(onClick = { onSortDescendingChange(!sortDescending) }) {
                         Icon(VinylIcons.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(if (descending) R.string.library_sort_desc else R.string.library_sort_asc))
+                        Text(stringResource(if (sortDescending) R.string.library_sort_desc else R.string.library_sort_asc))
                     }
                 }
             }
@@ -303,6 +318,7 @@ internal fun AlbumsScreen(
                         onPlaySongs = onPlaySongs,
                         onPlayNext = onPlayNext,
                         onAddToQueue = onAddToQueue,
+                        onAddToPlaylist = if (playlists.isNotEmpty()) { song -> playlistPickerSong = song } else null,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -330,6 +346,7 @@ internal fun AlbumsScreen(
                                 onPlaySongs = onPlaySongs,
                                 onPlayNext = onPlayNext,
                                 onAddToQueue = onAddToQueue,
+                                onAddToPlaylist = if (playlists.isNotEmpty()) { song -> playlistPickerSong = song } else null,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -355,10 +372,37 @@ internal fun AlbumsScreen(
                     onPlaySongs = onPlaySongs,
                     onPlayNext = onPlayNext,
                     onAddToQueue = onAddToQueue,
+                    onAddToPlaylist = if (playlists.isNotEmpty()) { song -> playlistPickerSong = song } else null,
                     modifier = Modifier.weight(1f),
                 )
             }
         }
+    }
+
+    val songForPlaylist = playlistPickerSong
+    if (songForPlaylist != null) {
+        AlertDialog(
+            onDismissRequest = { playlistPickerSong = null },
+            title = { Text(stringResource(R.string.song_add_to_playlist)) },
+            text = {
+                LazyColumn {
+                    items(playlists, key = { it.id }) { playlist ->
+                        ListItem(
+                            headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.clickable {
+                                onAddSongToPlaylist(playlist.id, songForPlaylist.contentUri)
+                                playlistPickerSong = null
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { playlistPickerSong = null }) {
+                    Text(stringResource(R.string.playlist_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -687,6 +731,7 @@ private fun LibrarySongs(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
+    onAddToPlaylist: ((Song) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -775,6 +820,12 @@ private fun LibrarySongs(
                                 text = { Text(stringResource(R.string.queue_add)) },
                                 onClick = { expanded = false; onAddToQueue(song) },
                             )
+                            if (onAddToPlaylist != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.song_add_to_playlist)) },
+                                    onClick = { expanded = false; onAddToPlaylist(song) },
+                                )
+                            }
                         }
                     }
                 }

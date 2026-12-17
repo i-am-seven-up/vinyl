@@ -35,6 +35,7 @@ import com.vinyl.player.NowPlayingViewModel
 import com.vinyl.player.PlayerPositionEffect
 import com.vinyl.player.QueueScreen
 import com.vinyl.playlist.PlaylistsRoute
+import com.vinyl.playlist.PlaylistsViewModel
 import com.vinyl.search.SearchRoute
 import com.vinyl.settings.SettingsRoute
 import com.vinyl.settings.SettingsViewModel
@@ -57,7 +58,9 @@ internal fun AppNavHost(
 ) {
     val library: AlbumsViewModel = viewModel(factory = appContainer.albumsViewModelFactory)
     val player: NowPlayingViewModel = viewModel(factory = appContainer.nowPlayingViewModelFactory)
+    val playlistsModel: PlaylistsViewModel = viewModel(factory = appContainer.playlistsViewModelFactory)
     val libraryState by library.uiState.collectAsStateWithLifecycle()
+    val playlistsState by playlistsModel.uiState.collectAsStateWithLifecycle()
     val preferences by settings.uiState.collectAsStateWithLifecycle()
     val playback by player.uiState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
@@ -148,9 +151,13 @@ internal fun AppNavHost(
                     onPlayNext = { song -> player.playNext(song, albumsById[song.albumId]) },
                     onAddToQueue = { song -> player.addToQueue(song, albumsById[song.albumId]) },
                     findArtworkColors = appContainer.artworkPalette::findColors,
+                    sortDescending = preferences.sortDescending,
+                    onSortDescendingChange = settings::setSortDescending,
                     onEditAlbum = { albumId ->
                         navController.navigate("albumEdit/${Uri.encode(albumId)}") { launchSingleTop = true }
                     },
+                    playlists = playlistsState.playlists,
+                    onAddSongToPlaylist = { playlistId, songUri -> playlistsModel.addSong(playlistId, songUri) },
                 )
             }
             composable(
