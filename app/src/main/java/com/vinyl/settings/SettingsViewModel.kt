@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 internal data class SettingsUiState(
     val theme: AppTheme = AppTheme.SYSTEM,
     val sortDescending: Boolean = false,
+    val crossfadeDurationSec: Int = 0,
+    val crossfadeSkipSameAlbum: Boolean = true,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val isScanning: Boolean = false,
@@ -49,6 +51,8 @@ internal class SettingsViewModel(
                         it.copy(
                             theme = prefs.theme,
                             sortDescending = prefs.sortDescending,
+                            crossfadeDurationSec = prefs.crossfadeDurationSec,
+                            crossfadeSkipSameAlbum = prefs.crossfadeSkipSameAlbum,
                             isLoading = false,
                         )
                     }
@@ -68,6 +72,14 @@ internal class SettingsViewModel(
 
     fun setSortDescending(descending: Boolean) {
         updatePreference("Không lưu được thứ tự sắp xếp") { store.setSortDescending(descending) }
+    }
+
+    fun setCrossfadeDurationSec(seconds: Int) {
+        updatePreference("Không lưu được cài đặt crossfade") { store.setCrossfadeDurationSec(seconds) }
+    }
+
+    fun setCrossfadeSkipSameAlbum(skip: Boolean) {
+        updatePreference("Không lưu được cài đặt crossfade") { store.setCrossfadeSkipSameAlbum(skip) }
     }
 
     private fun updatePreference(fallbackError: String, write: suspend () -> Unit) {

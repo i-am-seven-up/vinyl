@@ -25,6 +25,9 @@ internal data class PlaybackUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val isShuffling: Boolean = false,
     val errorMessage: String? = null,
+    val isCrossfading: Boolean = false,
+    val crossfadeOutVolume: Float = 1f,
+    val crossfadeInVolume: Float = 0f,
 )
 
 internal class NowPlayingViewModel(private val controller: PlayerController) : ViewModel() {
@@ -47,7 +50,7 @@ internal class NowPlayingViewModel(private val controller: PlayerController) : V
     fun setRepeatMode(mode: Int) { runCommand { controller.setRepeatMode(mode) } }
     fun setShuffle(enabled: Boolean) { runCommand { controller.setShuffle(enabled) } }
     suspend fun pollPosition() {
-        while (true) { controller.updatePosition(); delay(500) }
+        while (true) { controller.updatePosition(); delay(250) }
     }
     private fun runCommand(command: () -> Unit) {
         viewModelScope.launch {

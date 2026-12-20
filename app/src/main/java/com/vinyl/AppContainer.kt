@@ -23,6 +23,7 @@ import com.vinyl.player.PlayerController
 import com.vinyl.playlist.PlaylistRepository
 import com.vinyl.playlist.PlaylistsViewModel
 import com.vinyl.search.SearchViewModel
+import com.vinyl.settings.SettingsStore
 import com.vinyl.settings.SettingsViewModel
 import com.vinyl.settings.settingsDataStore
 import com.vinyl.shared.database.MIGRATION_1_2
@@ -38,8 +39,8 @@ internal class AppContainer(context: Context) {
         .build()
 
     internal val playbackDao = database.playbackDao()
-    private val settingsStore = com.vinyl.settings.SettingsStore(context.settingsDataStore)
     internal val playbackStateStore = PlaybackStateStore(playbackDao, appContext.contentResolver)
+    internal val settingsStore = SettingsStore(appContext.settingsDataStore)
 
     private val libraryRepository = LibraryRepository(MediaStoreScanner(appContext)::getSongs, database.songDao())
     private val artworkStore = ArtworkStore(appContext.contentResolver)

@@ -31,7 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,11 +54,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.vinyl.R
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
+import kotlin.math.roundToInt
 
 @Composable
 internal fun SettingsRoute(
     state: SettingsUiState,
     onTheme: (AppTheme) -> Unit,
+    onCrossfadeDuration: (Int) -> Unit,
+    onCrossfadeSkipSameAlbum: (Boolean) -> Unit,
     onScan: () -> Unit,
     onRetry: () -> Unit,
     onHistory: () -> Unit,
@@ -81,6 +86,8 @@ internal fun SettingsRoute(
         state = state,
         hasPermission = hasPermission,
         onTheme = onTheme,
+        onCrossfadeDuration = onCrossfadeDuration,
+        onCrossfadeSkipSameAlbum = onCrossfadeSkipSameAlbum,
         onScan = onScan,
         onRetry = onRetry,
         onPermission = { launcher.launch(permission) },
@@ -101,6 +108,8 @@ internal fun SettingsScreen(
     onPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     onHistory: () -> Unit = {},
+    onCrossfadeDuration: (Int) -> Unit = {},
+    onCrossfadeSkipSameAlbum: (Boolean) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -251,6 +260,60 @@ internal fun SettingsScreen(
                         text = stringResource(R.string.settings_scan_done),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(VinylIcons.Tune, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.settings_crossfade_section), style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    text = if (state.crossfadeDurationSec == 0) {
+                        stringResource(R.string.settings_crossfade_off)
+                    } else {
+                        stringResource(R.string.settings_crossfade_duration, state.crossfadeDurationSec)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Slider(
+                    value = state.crossfadeDurationSec.toFloat(),
+                    onValueChange = { onCrossfadeDuration(it.roundToInt()) },
+                    valueRange = 0f..SettingsStore.MAX_CROSSFADE_SECONDS.toFloat(),
+                    steps = SettingsStore.MAX_CROSSFADE_SECONDS - 1,
+                    enabled = !state.isLoading,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_crossfade_same_album), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = stringResource(R.string.settings_crossfade_same_album_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.crossfadeSkipSameAlbum,
+                        onCheckedChange = onCrossfadeSkipSameAlbum,
+                        enabled = !state.isLoading && state.crossfadeDurationSec > 0,
                     )
                 }
             }

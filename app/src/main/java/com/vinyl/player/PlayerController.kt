@@ -3,6 +3,7 @@ package com.vinyl.player
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -15,6 +16,12 @@ import com.vinyl.shared.database.Song
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+internal const val EXTRA_ALBUM_ID = "album_id"
+internal const val EXTRA_STORAGE_ERROR = "playback_storage_error"
+internal const val EXTRA_CROSSFADE_ACTIVE = "crossfade_active"
+internal const val EXTRA_CROSSFADE_OUT_VOL = "crossfade_out_vol"
+internal const val EXTRA_CROSSFADE_IN_VOL = "crossfade_in_vol"
 
 // Used on the main thread, like MediaController itself. The service outlives this connection.
 internal class PlayerController(context: Context) {
@@ -32,7 +39,7 @@ internal class PlayerController(context: Context) {
         if (connection != null) return
         val future = MediaController.Builder(appContext, SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java)))
             .setListener(object : MediaController.Listener {
-                override fun onExtrasChanged(controller: MediaController, extras: android.os.Bundle) {
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
                     updateState()
                 }
                 override fun onDisconnected(controller: MediaController) {
@@ -130,6 +137,7 @@ internal class PlayerController(context: Context) {
 
     private fun updateState() {
         val player = controller ?: return
+        val extras = player.sessionExtras
         mutableState.value = PlaybackUiState(
             queue = List(player.mediaItemCount) { player.getMediaItemAt(it) },
             currentIndex = player.currentMediaItemIndex,
@@ -144,7 +152,10 @@ internal class PlayerController(context: Context) {
             canPrevious = player.mediaItemCount > 0,
             repeatMode = player.repeatMode,
             isShuffling = player.shuffleModeEnabled,
-            errorMessage = player.playerError?.localizedMessage ?: player.sessionExtras.getString("playback_storage_error"),
+            errorMessage = player.playerError?.localizedMessage ?: extras.getString(EXTRA_STORAGE_ERROR),
+            isCrossfading = extras.getBoolean(EXTRA_CROSSFADE_ACTIVE, false),
+            crossfadeOutVolume = extras.getFloat(EXTRA_CROSSFADE_OUT_VOL, 1f),
+            crossfadeInVolume = extras.getFloat(EXTRA_CROSSFADE_IN_VOL, 0f),
         )
     }
 }
@@ -156,6 +167,7 @@ internal fun Song.toMediaItem(albumOverride: AlbumSummary? = null): MediaItem {
         .setTitle(title)
         .setArtist(resolvedArtist)
         .setAlbumTitle(resolvedAlbum)
+        .setExtras(Bundle().apply { putString(EXTRA_ALBUM_ID, albumId) })
     val customArt = albumOverride?.customArtPath
     if (!customArt.isNullOrBlank()) {
         val file = File(customArt)

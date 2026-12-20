@@ -230,6 +230,8 @@ internal fun AppNavHost(
                 SettingsRoute(
                     state = preferences,
                     onTheme = settings::setTheme,
+                    onCrossfadeDuration = settings::setCrossfadeDurationSec,
+                    onCrossfadeSkipSameAlbum = settings::setCrossfadeSkipSameAlbum,
                     onScan = settings::scanLibrary,
                     onRetry = settings::retry,
                     onHistory = { navController.navigate("history") { launchSingleTop = true } },

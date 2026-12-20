@@ -115,4 +115,9 @@
     <string name="crop_confirm">Áp dụng</string>
     <string name="player_style_vinyl">Chế độ đĩa than Vinyl</string>
     <string name="player_style_default">Chế độ bìa chuẩn</string>
+    <string name="settings_crossfade_section">Chuyển bài mượt (Crossfade)</string>
+    <string name="settings_crossfade_duration">Thời gian chồng bài: %1$d giây</string>
+    <string name="settings_crossfade_off">Tắt (phát nối tiếp gapless)</string>
+    <string name="settings_crossfade_same_album">Không crossfade trong cùng album</string>
+    <string name="settings_crossfade_same_album_subtitle">Giữ chuyển bài liền mạch (gapless) khi nghe nguyên album</string>
 </resources>
