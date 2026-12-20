@@ -94,6 +94,9 @@
     <string name="playlist_add_selected">Thêm (%1$d)</string>
     <string name="playlist_change_cover">Đổi ảnh bìa</string>
     <string name="playlist_clear_cover">Xóa ảnh bìa</string>
+    <string name="search_group_albums">Album</string>
+    <string name="search_group_artists">Nghệ sĩ</string>
+    <string name="search_group_songs">Bài hát</string>
     <string name="song_add_to_playlist">Thêm vào playlist</string>
     <string name="album_edit_action">Tùy chỉnh album</string>
     <string name="album_edit_title">Tùy chỉnh album</string>

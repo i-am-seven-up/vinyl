@@ -216,6 +216,14 @@ internal fun AppNavHost(
                     factory = appContainer.searchViewModelFactory,
                     canPlay = playback.isConnected,
                     onPlay = { songs, index -> player.playSongs(songs, index, albumsById) },
+                    onOpenAlbum = { albumId ->
+                        library.onAlbumClick(albumId)
+                        navController.navigate(AppDestination.LIBRARY.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
             }
             composable(AppDestination.SETTINGS.route) {
