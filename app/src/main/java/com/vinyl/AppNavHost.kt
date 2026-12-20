@@ -202,6 +202,9 @@ internal fun AppNavHost(
                             appContainer.personalizationRepository.setPlayerStyle(albumId, nextStyle)
                         }
                     },
+                    onSetSleepTimer = player::setSleepTimer,
+                    onSetSleepTimerEndOfTrack = player::setSleepTimerEndOfTrack,
+                    onCancelSleepTimer = player::cancelSleepTimer,
                 )
             }
             composable(AppDestination.PLAYLISTS.route) {

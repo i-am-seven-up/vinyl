@@ -11,6 +11,9 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.vinyl.MainActivity
@@ -39,6 +42,9 @@ class PlaybackService : MediaSessionService() {
     private val logger = PlayEventLogger(SystemClock::elapsedRealtime, System::currentTimeMillis)
     private var periodicSave: Job? = null
     private var writerJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var sleepTimerEndAtMs: Long? = null
+    private var sleepEndOfTrack = false
     private var storageError: String? = null
     private var crossfadeTelemetry = CrossfadeTelemetry()
     private var fadingPlayer: FadingPlayer? = null
@@ -94,6 +100,41 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaSession.Builder(this, fading).setSessionActivity(activity).setCallback(object : MediaSession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+            ): MediaSession.ConnectionResult {
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_SET_SLEEP_END_OF_TRACK, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(commands)
+                    .build()
+            }
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: SessionCommand,
+                args: Bundle,
+            ): ListenableFuture<SessionResult> {
+                when (customCommand.customAction) {
+                    CMD_SET_SLEEP_TIMER -> {
+                        val durationMs = args.getLong(EXTRA_DURATION_MS, 0L)
+                        if (durationMs > 0L) startSleepTimer(durationMs)
+                    }
+                    CMD_SET_SLEEP_END_OF_TRACK -> {
+                        cancelSleepTimer()
+                        sleepEndOfTrack = true
+                        publishSessionExtras()
+                    }
+                    CMD_CANCEL_SLEEP_TIMER -> cancelSleepTimer()
+                }
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+
             override fun onAddMediaItems(
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo,
@@ -148,6 +189,11 @@ class PlaybackService : MediaSessionService() {
 
         mainPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    sleepEndOfTrack = false
+                    publishSessionExtras()
+                    fading.pause()
+                }
                 coordinator.onTrackChanged()
                 logger.updatePlayback(mediaItem?.mediaId, mainPlayer.isPlaying, isNewItem = true)
                 saveCheckpoint(mainPlayer)
@@ -210,6 +256,28 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun startSleepTimer(durationMs: Long) {
+        sleepTimerJob?.cancel()
+        sleepEndOfTrack = false
+        sleepTimerEndAtMs = SystemClock.elapsedRealtime() + durationMs
+        publishSessionExtras()
+        sleepTimerJob = scope.launch {
+            delay(durationMs)
+            sleepTimerEndAtMs = null
+            publishSessionExtras()
+            crossfade?.cancel()
+            fadingPlayer?.pause()
+        }
+    }
+
+    private fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        sleepTimerEndAtMs = null
+        sleepEndOfTrack = false
+        publishSessionExtras()
+    }
+
     private fun saveCheckpoint(player: Player) {
         if (!isRestored) return
         logger.checkpoint()
@@ -266,6 +334,8 @@ class PlaybackService : MediaSessionService() {
         session?.setSessionExtras(
             Bundle().apply {
                 storageError?.let { putString(EXTRA_STORAGE_ERROR, it) }
+                putLong(EXTRA_SLEEP_END_AT_MS, sleepTimerEndAtMs ?: 0L)
+                putBoolean(EXTRA_SLEEP_END_OF_TRACK, sleepEndOfTrack)
                 putBoolean(EXTRA_CROSSFADE_ACTIVE, crossfadeTelemetry.isActive)
                 putFloat(EXTRA_CROSSFADE_OUT_VOL, crossfadeTelemetry.outVolume)
                 putFloat(EXTRA_CROSSFADE_IN_VOL, crossfadeTelemetry.inVolume)
@@ -277,6 +347,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         periodicSave?.cancel()
+        sleepTimerJob?.cancel()
         crossfade?.release()
         crossfade = null
         session?.let {

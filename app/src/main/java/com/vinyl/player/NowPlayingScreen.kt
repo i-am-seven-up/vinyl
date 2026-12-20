@@ -18,17 +18,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,7 +87,11 @@ internal fun NowPlayingScreen(
     findArtworkColors: suspend (ArtworkRequest) -> ArtworkColors? = { null },
     isVinylStyle: Boolean = false,
     onToggleVinylStyle: () -> Unit = {},
+    onSetSleepTimer: (Long) -> Unit = {},
+    onSetSleepTimerEndOfTrack: () -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
 ) {
+    var showSleepDialog by remember { mutableStateOf(false) }
     val currentItem = state.queue.getOrNull(state.currentIndex)
     val albumTitle = currentItem?.mediaMetadata?.albumTitle?.toString().orEmpty()
     val paletteColors by produceState<ArtworkColors?>(null, artwork) {
@@ -384,6 +392,25 @@ internal fun NowPlayingScreen(
                     Icon(VinylIcons.Album, contentDescription = null, modifier = Modifier.size(16.dp))
                 },
             )
+            val sleepActive = state.sleepTimerEndOfTrack || state.sleepTimerRemainingMs != null
+            FilterChip(
+                selected = sleepActive,
+                onClick = { showSleepDialog = true },
+                enabled = state.isConnected,
+                label = {
+                    val remaining = state.sleepTimerRemainingMs
+                    Text(
+                        when {
+                            state.sleepTimerEndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+                            remaining != null -> stringResource(R.string.sleep_timer_remaining, formatPlaybackTime(remaining))
+                            else -> stringResource(R.string.sleep_timer_title)
+                        },
+                    )
+                },
+                leadingIcon = {
+                    Icon(VinylIcons.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
         }
 
         if (state.isShuffling || state.repeatMode != Player.REPEAT_MODE_OFF) {
@@ -400,6 +427,50 @@ internal fun NowPlayingScreen(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+
+    if (showSleepDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepDialog = false },
+            title = { Text(stringResource(R.string.sleep_timer_title)) },
+            text = {
+                Column {
+                    val presets = listOf(15, 30, 45, 60)
+                    for (minutes in presets) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.sleep_timer_minutes, minutes)) },
+                            modifier = Modifier.clickable {
+                                onSetSleepTimer(minutes * 60_000L)
+                                showSleepDialog = false
+                            },
+                        )
+                    }
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.sleep_timer_end_of_track)) },
+                        modifier = Modifier.clickable {
+                            onSetSleepTimerEndOfTrack()
+                            showSleepDialog = false
+                        },
+                    )
+                    if (state.sleepTimerEndOfTrack || state.sleepTimerRemainingMs != null) {
+                        ListItem(
+                            headlineContent = {
+                                Text(stringResource(R.string.sleep_timer_off), color = MaterialTheme.colorScheme.error)
+                            },
+                            modifier = Modifier.clickable {
+                                onCancelSleepTimer()
+                                showSleepDialog = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepDialog = false }) {
+                    Text(stringResource(R.string.playlist_close))
+                }
+            },
+        )
     }
 }
 

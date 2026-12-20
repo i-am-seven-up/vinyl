@@ -4,12 +4,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.vinyl.shared.database.AlbumSummary
 import com.vinyl.shared.database.Song
@@ -17,8 +19,15 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+internal const val CMD_SET_SLEEP_TIMER = "com.vinyl.player.SET_SLEEP_TIMER"
+internal const val CMD_SET_SLEEP_END_OF_TRACK = "com.vinyl.player.SET_SLEEP_END_OF_TRACK"
+internal const val CMD_CANCEL_SLEEP_TIMER = "com.vinyl.player.CANCEL_SLEEP_TIMER"
+
+internal const val EXTRA_DURATION_MS = "duration_ms"
 internal const val EXTRA_ALBUM_ID = "album_id"
 internal const val EXTRA_STORAGE_ERROR = "playback_storage_error"
+internal const val EXTRA_SLEEP_END_AT_MS = "sleep_timer_end_at_ms"
+internal const val EXTRA_SLEEP_END_OF_TRACK = "sleep_timer_end_of_track"
 internal const val EXTRA_CROSSFADE_ACTIVE = "crossfade_active"
 internal const val EXTRA_CROSSFADE_OUT_VOL = "crossfade_out_vol"
 internal const val EXTRA_CROSSFADE_IN_VOL = "crossfade_in_vol"
@@ -126,11 +135,33 @@ internal class PlayerController(context: Context) {
     }
 
     fun setShuffle(enabled: Boolean) { requireController().shuffleModeEnabled = enabled }
-    fun reportError(error: Exception) { mutableState.value = mutableState.value.copy(errorMessage = error.message ?: "Playback failed") }
+
+    fun setSleepTimer(durationMs: Long) {
+        require(durationMs > 0L) { "Sleep timer duration must be positive" }
+        val args = Bundle().apply { putLong(EXTRA_DURATION_MS, durationMs) }
+        requireController().sendCustomCommand(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY), args)
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        requireController().sendCustomCommand(SessionCommand(CMD_SET_SLEEP_END_OF_TRACK, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    fun cancelSleepTimer() {
+        requireController().sendCustomCommand(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    fun reportError(error: Exception) {
+        mutableState.value = mutableState.value.copy(errorMessage = error.message ?: "Playback failed")
+    }
 
     fun updatePosition() {
         val player = controller ?: return
-        mutableState.value = mutableState.value.copy(positionMs = player.currentPosition.coerceAtLeast(0))
+        val current = mutableState.value
+        val remaining = current.sleepTimerEndAtMs?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) }
+        mutableState.value = current.copy(
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            sleepTimerRemainingMs = remaining,
+        )
     }
 
     private fun requireController(): MediaController = checkNotNull(controller) { "Player is not connected" }
@@ -138,6 +169,9 @@ internal class PlayerController(context: Context) {
     private fun updateState() {
         val player = controller ?: return
         val extras = player.sessionExtras
+        val endAtRaw = extras.getLong(EXTRA_SLEEP_END_AT_MS, 0L)
+        val endAt = endAtRaw.takeIf { it > 0L }
+        val remaining = endAt?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) }
         mutableState.value = PlaybackUiState(
             queue = List(player.mediaItemCount) { player.getMediaItemAt(it) },
             currentIndex = player.currentMediaItemIndex,
@@ -153,6 +187,9 @@ internal class PlayerController(context: Context) {
             repeatMode = player.repeatMode,
             isShuffling = player.shuffleModeEnabled,
             errorMessage = player.playerError?.localizedMessage ?: extras.getString(EXTRA_STORAGE_ERROR),
+            sleepTimerEndAtMs = endAt,
+            sleepTimerRemainingMs = remaining,
+            sleepTimerEndOfTrack = extras.getBoolean(EXTRA_SLEEP_END_OF_TRACK, false),
             isCrossfading = extras.getBoolean(EXTRA_CROSSFADE_ACTIVE, false),
             crossfadeOutVolume = extras.getFloat(EXTRA_CROSSFADE_OUT_VOL, 1f),
             crossfadeInVolume = extras.getFloat(EXTRA_CROSSFADE_IN_VOL, 0f),
