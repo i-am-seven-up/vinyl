@@ -75,7 +75,12 @@ internal class AppContainer(context: Context) {
     val nowPlayingViewModelFactory = viewModelFactory {
         initializer { NowPlayingViewModel(playerController) }
     }
-    private val playlistRepository = com.vinyl.playlist.PlaylistRepository(database.playlistDao(), database.songDao())
+    private val playlistRepository = PlaylistRepository(
+        dao = database.playlistDao(),
+        songs = database.songDao(),
+        artworkStore = artworkStore,
+        coverDirectory = File(appContext.filesDir, "playlist_art"),
+    )
     val playlistsViewModelFactory = viewModelFactory {
         initializer { PlaylistsViewModel(playlistRepository, createSavedStateHandle()) }
     }

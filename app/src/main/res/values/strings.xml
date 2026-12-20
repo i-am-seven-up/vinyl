@@ -90,6 +90,10 @@
     <string name="settings_history_subtitle">Xem lại các lượt nghe đã ghi nhận trên máy</string>
     <string name="settings_rescan_subtitle">Cập nhật bài hát mới hoặc đã xóa từ thiết bị</string>
     <string name="playlist_drag_hint">Nhấn giữ biểu tượng kéo hoặc dùng nút mũi tên để đổi thứ tự</string>
+    <string name="playlist_picker_search">Tìm bài hát trong thư viện…</string>
+    <string name="playlist_add_selected">Thêm (%1$d)</string>
+    <string name="playlist_change_cover">Đổi ảnh bìa</string>
+    <string name="playlist_clear_cover">Xóa ảnh bìa</string>
     <string name="song_add_to_playlist">Thêm vào playlist</string>
     <string name="album_edit_action">Tùy chỉnh album</string>
     <string name="album_edit_title">Tùy chỉnh album</string>

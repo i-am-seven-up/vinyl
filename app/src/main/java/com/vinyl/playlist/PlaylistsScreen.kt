@@ -1,6 +1,10 @@
 package com.vinyl.playlist
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -22,7 +26,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -36,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +68,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.vinyl.R
 import com.vinyl.library.ArtworkRequest
+import com.vinyl.library.normalizeSearchText
+import com.vinyl.personalization.CropRect
+import com.vinyl.personalization.ImageCropDialog
 import com.vinyl.shared.database.Playlist
 import com.vinyl.shared.database.PlaylistSong
 import com.vinyl.shared.database.Song
@@ -75,6 +86,14 @@ internal fun PlaylistsRoute(
 ) {
     val model: PlaylistsViewModel = viewModel(factory = factory)
     val state by model.uiState.collectAsStateWithLifecycle()
+    var pendingCoverTarget by remember { mutableStateOf<Pair<String, Uri>?>(null) }
+    var pickingForId by remember { mutableStateOf<String?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val id = pickingForId
+        pickingForId = null
+        if (uri != null && id != null) pendingCoverTarget = id to uri
+    }
+
     BackHandler(state.selectedId != null) { model.selectPlaylist(null) }
     PlaylistsScreen(
         state = state,
@@ -83,13 +102,30 @@ internal fun PlaylistsRoute(
         onCreate = model::createPlaylist,
         onRename = model::renamePlaylist,
         onDelete = model::deletePlaylist,
-        onAdd = model::addSong,
+        onAddSongs = model::addSongs,
+        onPickCover = { id ->
+            pickingForId = id
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+        onClearCover = model::clearCover,
         onRemove = model::removeItem,
         onMove = model::moveItem,
         onPlay = onPlay,
         onRetry = model::retry,
         onClearError = model::clearError,
     )
+
+    val cropTarget = pendingCoverTarget
+    if (cropTarget != null) {
+        ImageCropDialog(
+            sourceUri = cropTarget.second,
+            onDismiss = { pendingCoverTarget = null },
+            onConfirm = { rect: CropRect ->
+                pendingCoverTarget = null
+                model.setCover(cropTarget.first, cropTarget.second, rect)
+            },
+        )
+    }
 }
 
 @Composable
@@ -100,7 +136,9 @@ internal fun PlaylistsScreen(
     onCreate: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
-    onAdd: (String, String) -> Unit,
+    onAddSongs: (String, List<String>) -> Unit,
+    onPickCover: (String) -> Unit = {},
+    onClearCover: (String) -> Unit = {},
     onRemove: (String, String) -> Unit,
     onMove: (String, String, Int) -> Unit,
     onPlay: (List<Song>, Int) -> Unit,
@@ -110,6 +148,7 @@ internal fun PlaylistsScreen(
     var nameDialog by rememberSaveable { mutableStateOf<String?>(null) }
     var showPicker by rememberSaveable(state.selectedId) { mutableStateOf(false) }
     var showDelete by rememberSaveable(state.selectedId) { mutableStateOf(false) }
+    var showHeaderMenu by remember(state.selectedId) { mutableStateOf(false) }
     val selected = state.playlists.find { it.id == state.selectedId }
 
     Column(
@@ -159,11 +198,30 @@ internal fun PlaylistsScreen(
                     }
                 }
                 if (selected != null) {
-                    IconButton(onClick = { nameDialog = "rename" }, enabled = !state.isSaving) {
-                        Icon(VinylIcons.Edit, contentDescription = stringResource(R.string.playlist_rename))
-                    }
-                    IconButton(onClick = { showDelete = true }, enabled = !state.isSaving) {
-                        Icon(VinylIcons.Delete, contentDescription = stringResource(R.string.playlist_delete))
+                    Box {
+                        IconButton(onClick = { showHeaderMenu = true }, enabled = !state.isSaving) {
+                            Icon(VinylIcons.MoreVert, contentDescription = stringResource(R.string.queue_actions))
+                        }
+                        DropdownMenu(expanded = showHeaderMenu, onDismissRequest = { showHeaderMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.playlist_change_cover)) },
+                                onClick = { showHeaderMenu = false; onPickCover(selected.id) },
+                            )
+                            if (!selected.coverPath.isNullOrBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.playlist_clear_cover)) },
+                                    onClick = { showHeaderMenu = false; onClearCover(selected.id) },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.playlist_rename)) },
+                                onClick = { showHeaderMenu = false; nameDialog = "rename" },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.playlist_delete), color = MaterialTheme.colorScheme.error) },
+                                onClick = { showHeaderMenu = false; showDelete = true },
+                            )
+                        }
                     }
                 }
             }
@@ -215,7 +273,7 @@ internal fun PlaylistsScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(48.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(MaterialTheme.colorScheme.primaryContainer),
                                     contentAlignment = Alignment.Center,
@@ -226,6 +284,17 @@ internal fun PlaylistsScreen(
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(22.dp),
                                     )
+                                    if (!playlist.coverPath.isNullOrBlank()) {
+                                        val coverReq = remember(playlist.coverPath) {
+                                            ArtworkRequest("", 0L, null, "", customArtPath = playlist.coverPath)
+                                        }
+                                        AsyncImage(
+                                            model = coverReq,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = playlist.name,
@@ -329,32 +398,81 @@ internal fun PlaylistsScreen(
         )
     }
     if (showPicker && selected != null) {
-        AlertDialog(
-            onDismissRequest = { showPicker = false },
-            title = { Text(stringResource(R.string.playlist_picker)) },
-            text = {
-                if (state.library.isEmpty()) {
-                    Text(stringResource(R.string.playlist_library_empty))
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(state.library, key = { it.contentUri }) { song ->
+        PlaylistSongPickerDialog(
+            library = state.library,
+            isSaving = state.isSaving,
+            onDismiss = { showPicker = false },
+            onConfirm = { uris ->
+                onAddSongs(selected.id, uris)
+                showPicker = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistSongPickerDialog(
+    library: List<Song>,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val selectedUris = remember { mutableStateListOf<String>() }
+    val filtered = remember(library, query) {
+        val norm = normalizeSearchText(query.trim())
+        if (norm.isBlank()) library
+        else library.filter { it.titleNorm.contains(norm) || it.artistNorm.contains(norm) || it.albumNorm.contains(norm) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.playlist_picker)) },
+        text = {
+            if (library.isEmpty()) {
+                Text(stringResource(R.string.playlist_library_empty))
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(stringResource(R.string.playlist_picker_search)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(filtered, key = { it.contentUri }) { song ->
+                            val checked = song.contentUri in selectedUris
                             ListItem(
+                                leadingContent = {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = null,
+                                    )
+                                },
                                 headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier.clickable(enabled = !state.isSaving) {
-                                    onAdd(selected.id, song.contentUri)
-                                    showPicker = false
+                                modifier = Modifier.clickable(enabled = !isSaving) {
+                                    if (checked) selectedUris.remove(song.contentUri) else selectedUris.add(song.contentUri)
                                 },
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.playlist_close)) }
-            },
-        )
-    }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(selectedUris.toList()) },
+                enabled = selectedUris.isNotEmpty() && !isSaving,
+            ) {
+                Text(stringResource(R.string.playlist_add_selected, selectedUris.size))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_close)) }
+        },
+    )
 }
 
 @Composable
@@ -561,7 +679,7 @@ private fun PlaylistsPreview() {
                 onCreate = {},
                 onRename = { _, _ -> },
                 onDelete = {},
-                onAdd = { _, _ -> },
+                onAddSongs = { _, _ -> },
                 onRemove = { _, _ -> },
                 onMove = { _, _, _ -> },
                 onPlay = { _, _ -> },
@@ -584,7 +702,7 @@ private fun PlaylistsEmptyDarkPreview() {
                 onCreate = {},
                 onRename = { _, _ -> },
                 onDelete = {},
-                onAdd = { _, _ -> },
+                onAddSongs = { _, _ -> },
                 onRemove = { _, _ -> },
                 onMove = { _, _, _ -> },
                 onPlay = { _, _ -> },

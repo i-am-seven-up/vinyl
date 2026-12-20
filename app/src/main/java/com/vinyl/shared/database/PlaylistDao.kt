@@ -93,6 +93,16 @@ internal abstract class PlaylistDao {
     }
 
     @Transaction
+    open suspend fun addSongs(playlistId: String, entries: List<Pair<String, String>>) {
+        if (entries.isEmpty()) return
+        checkNotNull(findPlaylist(playlistId)) { "Playlist đã bị xóa" }
+        var nextPos = (getItems(playlistId).maxOfOrNull { it.position } ?: -1) + 1
+        for ((itemId, songUri) in entries) {
+            insertItem(PlaylistItem(itemId, playlistId, songUri, nextPos++))
+        }
+    }
+
+    @Transaction
     open suspend fun removeItem(playlistId: String, itemId: String) {
         require(getItems(playlistId).any { it.id == itemId }) { "Bài hát không còn trong playlist" }
         deleteItem(itemId)
