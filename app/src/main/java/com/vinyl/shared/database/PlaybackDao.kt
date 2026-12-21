@@ -51,6 +51,12 @@ internal abstract class PlaybackDao {
     @Query("SELECT * FROM play_events WHERE listenedMs > 0 ORDER BY startedAtMs DESC, id DESC")
     abstract fun observePlayEvents(): Flow<List<PlayEvent>>
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun insertPlayEvents(events: List<PlayEvent>)
+
+    @Query("DELETE FROM play_events WHERE id LIKE :prefix")
+    abstract suspend fun deletePlayEventsByPrefix(prefix: String)
+
     @Query("""SELECT e.*, s.title, s.artist FROM play_events e
         LEFT JOIN songs s ON s.contentUri = e.mediaId
         WHERE e.listenedMs > 0 ORDER BY e.startedAtMs DESC, e.id DESC LIMIT :limit""")

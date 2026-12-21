@@ -24,6 +24,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.vinyl.debug.DebugRoute
 import com.vinyl.history.HistoryRoute
 import com.vinyl.library.AlbumsRoute
 import com.vinyl.library.AlbumsViewModel
@@ -174,6 +175,14 @@ internal fun AppNavHost(
             composable("history") {
                 HistoryRoute(appContainer.historyViewModelFactory, onBack = { navController.popBackStack() })
             }
+            composable("debug") {
+                DebugRoute(
+                    factory = appContainer.debugViewModelFactory,
+                    playback = playback,
+                    onJumpNearEnd = player::jumpNearEndForDebug,
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable("queue") {
                 QueueScreen(
                     state = playback,
@@ -246,6 +255,7 @@ internal fun AppNavHost(
                     onScan = settings::scanLibrary,
                     onRetry = settings::retry,
                     onHistory = { navController.navigate("history") { launchSingleTop = true } },
+                    onDebug = { navController.navigate("debug") { launchSingleTop = true } },
                 )
             }
         }

@@ -1,5 +1,6 @@
 package com.vinyl.wrapped
 
+import com.vinyl.debug.generateWrappedSeedEvents
 import com.vinyl.shared.database.AlbumOverride
 import com.vinyl.shared.database.PlayEvent
 import com.vinyl.shared.database.Song
@@ -90,5 +91,14 @@ internal class StatsEngineTest {
         assertEquals(0L, wrapped.totalListenedMs)
         assertNull(wrapped.topAlbum)
         assertTrue(wrapped.topSongs.isEmpty())
+    }
+
+    @Test
+    fun seederGeneratesEventsAcrossThreeMonths() {
+        val songs = listOf(song("s1", "a1", "Track 1", "Artist", "Album"))
+        val events = generateWrappedSeedEvents(songs, nowMonth = month, zone = zone)
+        assertTrue(events.size >= 80)
+        val months = listAvailableWrappedMonths(events, currentMonth = month, zone = zone)
+        assertEquals(3, months.size)
     }
 }

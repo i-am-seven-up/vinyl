@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
 import coil3.ImageLoader
+import com.vinyl.debug.DebugViewModel
 import com.vinyl.history.HistoryViewModel
 import com.vinyl.library.AlbumsViewModel
 import com.vinyl.library.ArtworkFetcherFactory
@@ -75,6 +76,10 @@ internal class AppContainer(context: Context) {
             )
         }
     }
+    val debugViewModelFactory = viewModelFactory {
+        initializer { DebugViewModel(database.songDao(), playbackDao) }
+    }
+
     fun albumEditViewModelFactory(albumId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer { AlbumEditViewModel(albumId, libraryRepository, personalizationRepository) }
     }

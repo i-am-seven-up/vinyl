@@ -125,6 +125,8 @@
     <string name="settings_crossfade_off">Tắt (phát nối tiếp gapless)</string>
     <string name="settings_crossfade_same_album">Không crossfade trong cùng album</string>
     <string name="settings_crossfade_same_album_subtitle">Giữ chuyển bài liền mạch (gapless) khi nghe nguyên album</string>
+    <string name="settings_debug_title">Công cụ Debug</string>
+    <string name="settings_debug_subtitle">Xem state player, đồ thị crossfade và tạo dữ liệu Wrapped mẫu</string>
     <string name="wrapped_title">Wrapped</string>
     <string name="wrapped_subtitle">Câu chuyện gu nhạc offline của bạn theo từng tháng</string>
     <string name="wrapped_empty_title">Nghe thêm vài ngày nhé</string>
@@ -142,4 +144,5 @@
     <string name="wrapped_share_other">Chia sẻ khác…</string>
     <string name="wrapped_format_story">Story 9:16</string>
     <string name="wrapped_format_feed">Feed 4:5</string>
+    <string name="debug_title">Vinyl Debug</string>
 </resources>

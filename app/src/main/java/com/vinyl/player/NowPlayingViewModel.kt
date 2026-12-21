@@ -55,6 +55,7 @@ internal class NowPlayingViewModel(private val controller: PlayerController) : V
     fun setSleepTimer(durationMs: Long) { runCommand { controller.setSleepTimer(durationMs) } }
     fun setSleepTimerEndOfTrack() { runCommand { controller.setSleepTimerEndOfTrack() } }
     fun cancelSleepTimer() { runCommand { controller.cancelSleepTimer() } }
+    fun jumpNearEndForDebug() { runCommand { controller.jumpNearEndForDebug() } }
     suspend fun pollPosition() {
         while (true) { controller.updatePosition(); delay(250) }
     }

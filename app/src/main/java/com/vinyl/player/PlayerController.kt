@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal const val CMD_SET_SLEEP_TIMER = "com.vinyl.player.SET_SLEEP_TIMER"
 internal const val CMD_SET_SLEEP_END_OF_TRACK = "com.vinyl.player.SET_SLEEP_END_OF_TRACK"
 internal const val CMD_CANCEL_SLEEP_TIMER = "com.vinyl.player.CANCEL_SLEEP_TIMER"
+internal const val CMD_JUMP_NEAR_END = "com.vinyl.player.JUMP_NEAR_END"
 
 internal const val EXTRA_DURATION_MS = "duration_ms"
 internal const val EXTRA_ALBUM_ID = "album_id"
@@ -148,6 +149,10 @@ internal class PlayerController(context: Context) {
 
     fun cancelSleepTimer() {
         requireController().sendCustomCommand(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    fun jumpNearEndForDebug() {
+        requireController().sendCustomCommand(SessionCommand(CMD_JUMP_NEAR_END, Bundle.EMPTY), Bundle.EMPTY)
     }
 
     fun reportError(error: Exception) {

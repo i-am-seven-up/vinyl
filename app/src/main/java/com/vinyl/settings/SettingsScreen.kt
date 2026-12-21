@@ -51,6 +51,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.vinyl.BuildConfig
 import com.vinyl.R
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
@@ -65,6 +66,7 @@ internal fun SettingsRoute(
     onScan: () -> Unit,
     onRetry: () -> Unit,
     onHistory: () -> Unit,
+    onDebug: () -> Unit,
 ) {
     val context = LocalContext.current
     val permission = if (Build.VERSION.SDK_INT >= 33) {
@@ -95,6 +97,7 @@ internal fun SettingsRoute(
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
         },
         onHistory = onHistory,
+        onDebug = if (BuildConfig.DEBUG) onDebug else null,
     )
 }
 
@@ -110,6 +113,7 @@ internal fun SettingsScreen(
     onHistory: () -> Unit = {},
     onCrossfadeDuration: (Int) -> Unit = {},
     onCrossfadeSkipSameAlbum: (Boolean) -> Unit = {},
+    onDebug: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -314,6 +318,51 @@ internal fun SettingsScreen(
                         checked = state.crossfadeSkipSameAlbum,
                         onCheckedChange = onCrossfadeSkipSameAlbum,
                         enabled = !state.isLoading && state.crossfadeDurationSec > 0,
+                    )
+                }
+            }
+        }
+
+        if (onDebug != null) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable(onClick = onDebug),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = VinylIcons.BugReport,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.settings_debug_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = stringResource(R.string.settings_debug_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = VinylIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

@@ -108,6 +108,7 @@ class PlaybackService : MediaSessionService() {
                     .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
                     .add(SessionCommand(CMD_SET_SLEEP_END_OF_TRACK, Bundle.EMPTY))
                     .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_JUMP_NEAR_END, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands)
@@ -131,6 +132,13 @@ class PlaybackService : MediaSessionService() {
                         publishSessionExtras()
                     }
                     CMD_CANCEL_SLEEP_TIMER -> cancelSleepTimer()
+                    CMD_JUMP_NEAR_END -> {
+                        val duration = mainPlayer.duration
+                        if (duration > 12_000L) {
+                            coordinator.cancel()
+                            mainPlayer.seekTo((duration - 10_000L).coerceAtLeast(0L))
+                        }
+                    }
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
