@@ -42,12 +42,14 @@ import com.vinyl.settings.SettingsViewModel
 import com.vinyl.shared.database.PLAYER_STYLE_DEFAULT
 import com.vinyl.shared.database.PLAYER_STYLE_VINYL
 import com.vinyl.shared.ui.VinylIcons
+import com.vinyl.wrapped.WrappedRoute
 import kotlinx.coroutines.launch
 
 private enum class AppDestination(val route: String, val titleRes: Int, val icon: ImageVector) {
     LIBRARY("library", R.string.library_title, VinylIcons.Library),
     SEARCH("search", R.string.search_title, VinylIcons.Search),
     PLAYLISTS("playlists", R.string.playlists_title, VinylIcons.Playlist),
+    WRAPPED("wrapped", R.string.wrapped_title, VinylIcons.Sparkles),
     SETTINGS("settings", R.string.settings_title, VinylIcons.Settings),
 }
 
@@ -212,6 +214,12 @@ internal fun AppNavHost(
                     factory = appContainer.playlistsViewModelFactory,
                     canPlay = playback.isConnected,
                     onPlay = { songs, index -> player.playSongs(songs, index, albumsById) },
+                )
+            }
+            composable(AppDestination.WRAPPED.route) {
+                WrappedRoute(
+                    factory = appContainer.wrappedViewModelFactory,
+                    findArtworkColors = appContainer.artworkPalette::findColors,
                 )
             }
             composable(AppDestination.SEARCH.route) {

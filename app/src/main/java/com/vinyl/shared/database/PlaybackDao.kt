@@ -48,6 +48,9 @@ internal abstract class PlaybackDao {
     @Query("SELECT * FROM play_events ORDER BY startedAtMs, id")
     abstract suspend fun getPlayEvents(): List<PlayEvent>
 
+    @Query("SELECT * FROM play_events WHERE listenedMs > 0 ORDER BY startedAtMs DESC, id DESC")
+    abstract fun observePlayEvents(): Flow<List<PlayEvent>>
+
     @Query("""SELECT e.*, s.title, s.artist FROM play_events e
         LEFT JOIN songs s ON s.contentUri = e.mediaId
         WHERE e.listenedMs > 0 ORDER BY e.startedAtMs DESC, e.id DESC LIMIT :limit""")

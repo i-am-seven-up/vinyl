@@ -125,4 +125,21 @@
     <string name="settings_crossfade_off">Tắt (phát nối tiếp gapless)</string>
     <string name="settings_crossfade_same_album">Không crossfade trong cùng album</string>
     <string name="settings_crossfade_same_album_subtitle">Giữ chuyển bài liền mạch (gapless) khi nghe nguyên album</string>
+    <string name="wrapped_title">Wrapped</string>
+    <string name="wrapped_subtitle">Câu chuyện gu nhạc offline của bạn theo từng tháng</string>
+    <string name="wrapped_empty_title">Nghe thêm vài ngày nhé</string>
+    <string name="wrapped_empty_body">Chưa đủ dữ liệu nghe nhạc trong tháng này. Hãy phát nhạc trong Vinyl để mở khóa Wrapped của bạn.</string>
+    <string name="wrapped_open_story">Xem Story Wrapped</string>
+    <string name="wrapped_total_minutes">Tổng thời gian nghe</string>
+    <string name="wrapped_minutes_unit">phút</string>
+    <string name="wrapped_top_songs">Top 5 bài hát</string>
+    <string name="wrapped_top_artists">Top 5 nghệ sĩ</string>
+    <string name="wrapped_album_of_month">Album của tháng</string>
+    <string name="wrapped_golden_hour">Giờ vàng nghe nhạc</string>
+    <string name="wrapped_summary">Tổng kết tháng</string>
+    <string name="wrapped_share_ig">Instagram Story</string>
+    <string name="wrapped_share_fb">Facebook Story</string>
+    <string name="wrapped_share_other">Chia sẻ khác…</string>
+    <string name="wrapped_format_story">Story 9:16</string>
+    <string name="wrapped_format_feed">Feed 4:5</string>
 </resources>

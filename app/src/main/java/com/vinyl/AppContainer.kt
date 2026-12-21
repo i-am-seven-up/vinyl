@@ -30,6 +30,8 @@ import com.vinyl.shared.database.MIGRATION_1_2
 import com.vinyl.shared.database.MIGRATION_2_3
 import com.vinyl.shared.database.MIGRATION_3_4
 import com.vinyl.shared.database.VinylDatabase
+import com.vinyl.wrapped.ShareCardRenderer
+import com.vinyl.wrapped.WrappedViewModel
 import java.io.File
 
 internal class AppContainer(context: Context) {
@@ -52,6 +54,8 @@ internal class AppContainer(context: Context) {
         artDirectory = File(appContext.filesDir, "album_art"),
     )
 
+    private val shareCardRenderer = ShareCardRenderer(appContext, artworkStore)
+
     val settingsViewModelFactory = viewModelFactory {
         initializer { SettingsViewModel(settingsStore, libraryRepository) }
     }
@@ -60,6 +64,16 @@ internal class AppContainer(context: Context) {
     }
     val searchViewModelFactory = viewModelFactory {
         initializer { SearchViewModel(libraryRepository, createSavedStateHandle()) }
+    }
+    val wrappedViewModelFactory = viewModelFactory {
+        initializer {
+            WrappedViewModel(
+                playbackDao = playbackDao,
+                songDao = database.songDao(),
+                albumOverrideDao = database.albumOverrideDao(),
+                shareCardRenderer = shareCardRenderer,
+            )
+        }
     }
     fun albumEditViewModelFactory(albumId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer { AlbumEditViewModel(albumId, libraryRepository, personalizationRepository) }
