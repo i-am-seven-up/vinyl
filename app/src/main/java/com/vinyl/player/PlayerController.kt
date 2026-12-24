@@ -2,16 +2,36 @@ package com.vinyl.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.vinyl.shared.database.AlbumSummary
 import com.vinyl.shared.database.Song
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+internal const val CMD_SET_SLEEP_TIMER = "com.vinyl.player.SET_SLEEP_TIMER"
+internal const val CMD_SET_SLEEP_END_OF_TRACK = "com.vinyl.player.SET_SLEEP_END_OF_TRACK"
+internal const val CMD_CANCEL_SLEEP_TIMER = "com.vinyl.player.CANCEL_SLEEP_TIMER"
+internal const val CMD_JUMP_NEAR_END = "com.vinyl.player.JUMP_NEAR_END"
+
+internal const val EXTRA_DURATION_MS = "duration_ms"
+internal const val EXTRA_ALBUM_ID = "album_id"
+internal const val EXTRA_STORAGE_ERROR = "playback_storage_error"
+internal const val EXTRA_SLEEP_END_AT_MS = "sleep_timer_end_at_ms"
+internal const val EXTRA_SLEEP_END_OF_TRACK = "sleep_timer_end_of_track"
+internal const val EXTRA_CROSSFADE_ACTIVE = "crossfade_active"
+internal const val EXTRA_CROSSFADE_OUT_VOL = "crossfade_out_vol"
+internal const val EXTRA_CROSSFADE_IN_VOL = "crossfade_in_vol"
 
 // Used on the main thread, like MediaController itself. The service outlives this connection.
 internal class PlayerController(context: Context) {
@@ -29,7 +49,7 @@ internal class PlayerController(context: Context) {
         if (connection != null) return
         val future = MediaController.Builder(appContext, SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java)))
             .setListener(object : MediaController.Listener {
-                override fun onExtrasChanged(controller: MediaController, extras: android.os.Bundle) {
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
                     updateState()
                 }
                 override fun onDisconnected(controller: MediaController) {
@@ -60,10 +80,10 @@ internal class PlayerController(context: Context) {
         mutableState.value = PlaybackUiState()
     }
 
-    fun playSongs(songs: List<Song>, startIndex: Int) {
+    fun playSongs(songs: List<Song>, startIndex: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
         require(songs.isNotEmpty() && startIndex in songs.indices) { "Invalid playback selection" }
         val player = requireController()
-        player.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0)
+        player.setMediaItems(songs.map { it.toMediaItem(albumsById[it.albumId]) }, startIndex, 0)
         player.prepare()
         player.play()
     }
@@ -76,14 +96,26 @@ internal class PlayerController(context: Context) {
             player.play()
         }
     }
+
     fun next() { requireController().seekToNextMediaItem() }
     fun previous() { requireController().seekToPrevious() }
-    fun seekTo(positionMs: Long) { requireController().seekTo(positionMs.coerceAtLeast(0)) }
-    fun playNext(song: Song) {
+
+    fun seekTo(positionMs: Long, expectedIndex: Int? = null, expectedMediaId: String? = null) {
         val player = requireController()
-        player.addMediaItem(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, song.toMediaItem())
+        if (expectedIndex != null && player.currentMediaItemIndex != expectedIndex) return
+        if (expectedMediaId != null && player.currentMediaItem?.mediaId != expectedMediaId) return
+        player.seekTo(positionMs.coerceAtLeast(0))
     }
-    fun addToQueue(song: Song) { requireController().addMediaItem(song.toMediaItem()) }
+
+    fun playNext(song: Song, album: AlbumSummary? = null) {
+        val player = requireController()
+        player.addMediaItem(if (player.mediaItemCount == 0) 0 else player.currentMediaItemIndex + 1, song.toMediaItem(album))
+    }
+
+    fun addToQueue(song: Song, album: AlbumSummary? = null) {
+        requireController().addMediaItem(song.toMediaItem(album))
+    }
+
     fun playQueueItem(index: Int) {
         val player = requireController()
         require(index in 0 until player.mediaItemCount) { "Invalid queue index" }
@@ -91,26 +123,60 @@ internal class PlayerController(context: Context) {
         player.prepare()
         player.play()
     }
+
     fun removeFromQueue(index: Int) {
         val player = requireController()
         require(index in 0 until player.mediaItemCount) { "Invalid queue index" }
         player.removeMediaItem(index)
     }
+
     fun setRepeatMode(mode: Int) {
         require(mode in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL)
         requireController().repeatMode = mode
     }
+
     fun setShuffle(enabled: Boolean) { requireController().shuffleModeEnabled = enabled }
-    fun reportError(error: Exception) { mutableState.value = mutableState.value.copy(errorMessage = error.message ?: "Playback failed") }
+
+    fun setSleepTimer(durationMs: Long) {
+        require(durationMs > 0L) { "Sleep timer duration must be positive" }
+        val args = Bundle().apply { putLong(EXTRA_DURATION_MS, durationMs) }
+        requireController().sendCustomCommand(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY), args)
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        requireController().sendCustomCommand(SessionCommand(CMD_SET_SLEEP_END_OF_TRACK, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    fun cancelSleepTimer() {
+        requireController().sendCustomCommand(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    fun jumpNearEndForDebug() {
+        requireController().sendCustomCommand(SessionCommand(CMD_JUMP_NEAR_END, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    fun reportError(error: Exception) {
+        mutableState.value = mutableState.value.copy(errorMessage = error.message ?: "Playback failed")
+    }
 
     fun updatePosition() {
         val player = controller ?: return
-        mutableState.value = mutableState.value.copy(positionMs = player.currentPosition.coerceAtLeast(0))
+        val current = mutableState.value
+        val remaining = current.sleepTimerEndAtMs?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) }
+        mutableState.value = current.copy(
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            sleepTimerRemainingMs = remaining,
+        )
     }
 
     private fun requireController(): MediaController = checkNotNull(controller) { "Player is not connected" }
+
     private fun updateState() {
         val player = controller ?: return
+        val extras = player.sessionExtras
+        val endAtRaw = extras.getLong(EXTRA_SLEEP_END_AT_MS, 0L)
+        val endAt = endAtRaw.takeIf { it > 0L }
+        val remaining = endAt?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) }
         mutableState.value = PlaybackUiState(
             queue = List(player.mediaItemCount) { player.getMediaItemAt(it) },
             currentIndex = player.currentMediaItemIndex,
@@ -125,12 +191,35 @@ internal class PlayerController(context: Context) {
             canPrevious = player.mediaItemCount > 0,
             repeatMode = player.repeatMode,
             isShuffling = player.shuffleModeEnabled,
-            errorMessage = player.playerError?.localizedMessage ?: player.sessionExtras.getString("playback_storage_error"),
+            errorMessage = player.playerError?.localizedMessage ?: extras.getString(EXTRA_STORAGE_ERROR),
+            sleepTimerEndAtMs = endAt,
+            sleepTimerRemainingMs = remaining,
+            sleepTimerEndOfTrack = extras.getBoolean(EXTRA_SLEEP_END_OF_TRACK, false),
+            isCrossfading = extras.getBoolean(EXTRA_CROSSFADE_ACTIVE, false),
+            crossfadeOutVolume = extras.getFloat(EXTRA_CROSSFADE_OUT_VOL, 1f),
+            crossfadeInVolume = extras.getFloat(EXTRA_CROSSFADE_IN_VOL, 0f),
         )
     }
 }
 
-internal fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
-    .setMediaId(contentUri).setUri(contentUri)
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).build())
-    .build()
+internal fun Song.toMediaItem(albumOverride: AlbumSummary? = null): MediaItem {
+    val resolvedAlbum = albumOverride?.title?.ifBlank { null } ?: album
+    val resolvedArtist = albumOverride?.artist?.ifBlank { null } ?: artist
+    val metaBuilder = MediaMetadata.Builder()
+        .setTitle(title)
+        .setArtist(resolvedArtist)
+        .setAlbumTitle(resolvedAlbum)
+        .setExtras(Bundle().apply { putString(EXTRA_ALBUM_ID, albumId) })
+    val customArt = albumOverride?.customArtPath
+    if (!customArt.isNullOrBlank()) {
+        val file = File(customArt)
+        if (file.isFile) {
+            metaBuilder.setArtworkUri(Uri.fromFile(file))
+        }
+    }
+    return MediaItem.Builder()
+        .setMediaId(contentUri)
+        .setUri(contentUri)
+        .setMediaMetadata(metaBuilder.build())
+        .build()
+}

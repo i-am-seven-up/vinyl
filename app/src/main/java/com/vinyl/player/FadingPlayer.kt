@@ -2,8 +2,9 @@ package com.vinyl.player
 
 import android.os.SystemClock
 import androidx.media3.common.ForwardingSimpleBasePlayer
-import androidx.media3.common.Player
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -13,12 +14,22 @@ import kotlinx.coroutines.launch
 
 // Session clients (app, notification and media buttons) all reach this player.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal class FadingPlayer(private val player: Player, private val scope: CoroutineScope) : ForwardingSimpleBasePlayer(player) {
+internal class FadingPlayer(
+    private val player: Player,
+    private val scope: CoroutineScope,
+    private val isCrossfading: () -> Boolean = { false },
+    private val onBeforeSeek: (seekCommand: Int) -> Boolean = { false },
+    private val onInterruptCrossfade: () -> Unit = {},
+) : ForwardingSimpleBasePlayer(player) {
     private var fadeJob: Job? = null
     private var pendingResult: SettableFuture<Void>? = null
     private var requestedPlaying: Boolean? = null
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        if (isCrossfading()) {
+            if (playWhenReady) player.play() else player.pause()
+            return Futures.immediateVoidFuture()
+        }
         cancelFade()
         requestedPlaying = playWhenReady
         val result = SettableFuture.create<Void>()
@@ -53,26 +64,33 @@ internal class FadingPlayer(private val player: Player, private val scope: Corou
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         cancelFade()
+        if (onBeforeSeek(seekCommand)) {
+            return Futures.immediateVoidFuture()
+        }
         return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
     }
 
     override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
         cancelFade()
+        onInterruptCrossfade()
         return super.handleSetMediaItems(mediaItems, startIndex, startPositionMs)
     }
 
     override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
         cancelFade()
+        onInterruptCrossfade()
         return super.handleRemoveMediaItems(fromIndex, toIndex)
     }
 
     override fun handleStop(): ListenableFuture<*> {
         cancelFade()
+        onInterruptCrossfade()
         return super.handleStop()
     }
 
     override fun handleRelease(): ListenableFuture<*> {
         cancelFade()
+        onInterruptCrossfade()
         return super.handleRelease()
     }
 
@@ -81,7 +99,7 @@ internal class FadingPlayer(private val player: Player, private val scope: Corou
         fadeJob = null
         if (requestedPlaying == false) player.pause()
         requestedPlaying = null
-        player.volume = 1f
+        if (!isCrossfading()) player.volume = 1f
         pendingResult?.set(null)
         pendingResult = null
     }
