@@ -68,7 +68,7 @@ class PlaybackService : MediaSessionService() {
             setAudioAttributes(audioAttributes, false)
         }
 
-        val coordinator = CrossfadeCoordinator(mainPlayer, outgoingPlayer, scope) { telemetry ->
+        val coordinator = CrossfadeCoordinator(mainPlayer, outgoingPlayer, scope, { sleepEndOfTrack }) { telemetry ->
             crossfadeTelemetry = telemetry
             publishSessionExtras()
         }
