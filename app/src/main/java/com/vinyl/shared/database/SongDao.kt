@@ -40,6 +40,8 @@ internal data class AlbumSummary(
     val useGeneratedArt: Boolean = false,
     val playerStyle: String = PLAYER_STYLE_DEFAULT,
     val overrideVersion: Long = 0L,
+    // Only set when the user edited it; artist above is just one of the album's song artists.
+    val artistOverride: String? = null,
 )
 
 @Dao
@@ -57,7 +59,8 @@ internal abstract class SongDao {
             o.customArtPath AS customArtPath,
             COALESCE(o.useGeneratedArt, 0) AS useGeneratedArt,
             COALESCE(o.playerStyle, 'default') AS playerStyle,
-            COALESCE(o.updatedAtMs, 0) AS overrideVersion
+            COALESCE(o.updatedAtMs, 0) AS overrideVersion,
+            o.artist AS artistOverride
         FROM songs s
         LEFT JOIN album_overrides o ON o.albumId = s.albumId
         GROUP BY s.albumId

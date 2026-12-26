@@ -204,7 +204,7 @@ internal class PlayerController(context: Context) {
 
 internal fun Song.toMediaItem(albumOverride: AlbumSummary? = null): MediaItem {
     val resolvedAlbum = albumOverride?.title?.ifBlank { null } ?: album
-    val resolvedArtist = albumOverride?.artist?.ifBlank { null } ?: artist
+    val resolvedArtist = albumOverride?.artistOverride?.ifBlank { null } ?: artist
     val metaBuilder = MediaMetadata.Builder()
         .setTitle(title)
         .setArtist(resolvedArtist)
