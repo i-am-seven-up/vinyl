@@ -118,11 +118,13 @@ internal class AlbumEditViewModel(
             mutableUiState.update { it.copy(errorMessage = "Năm phát hành phải nằm trong khoảng 1900–2100") }
             return
         }
+        // The field is prefilled; saving it untouched must not override every song's artist.
+        val isArtistUntouched = state.override?.artist == null && state.artistInput == state.album?.artist
         launchCommand("Không lưu được thông tin album") {
             personalizationRepository.setAlbumDetails(
                 albumId = albumId,
                 title = state.titleInput,
-                artist = state.artistInput,
+                artist = if (isArtistUntouched) null else state.artistInput,
                 year = yearValue,
                 useGeneratedArt = state.useGeneratedArt,
                 playerStyle = state.playerStyle,

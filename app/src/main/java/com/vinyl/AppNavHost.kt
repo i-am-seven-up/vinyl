@@ -101,9 +101,9 @@ internal fun AppNavHost(
         }
     }
 
-    val resolvedPlayback = remember(playback, currentAlbum) {
-        if (currentAlbum == null) playback
-        else playback.copy(artist = currentAlbum.artist.ifBlank { playback.artist })
+    val resolvedPlayback = remember(playback, currentSong, currentAlbum) {
+        val artist = currentAlbum?.artistOverride ?: currentSong?.artist
+        if (artist.isNullOrBlank()) playback else playback.copy(artist = artist)
     }
 
     Scaffold(

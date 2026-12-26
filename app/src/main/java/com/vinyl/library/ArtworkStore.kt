@@ -111,21 +111,19 @@ internal class ArtworkStore(private val contentResolver: ContentResolver) {
         val decoded = decodeSampledBitmap(sourceUri, maxDimension = 2048)
             ?: throw IOException("Không đọc được ảnh đã chọn")
         val oriented = applyExifOrientation(decoded, orientation)
-        val cropped = try {
+        val cropped = run {
             val rect = cropRect.normalized()
             val x = (rect.left * oriented.width).roundToInt().coerceIn(0, (oriented.width - 1).coerceAtLeast(0))
             val y = (rect.top * oriented.height).roundToInt().coerceIn(0, (oriented.height - 1).coerceAtLeast(0))
             val w = ((rect.right - rect.left) * oriented.width).roundToInt().coerceIn(1, oriented.width - x)
             val h = ((rect.bottom - rect.top) * oriented.height).roundToInt().coerceIn(1, oriented.height - y)
             val cut = Bitmap.createBitmap(oriented, x, y, w, h)
-            try {
-                val targetSize = minOf(1024, max(cut.width, cut.height)).coerceAtLeast(64)
-                Bitmap.createScaledBitmap(cut, targetSize, targetSize, true)
-            } finally {
-                if (cut !== oriented) cut.recycle()
-            }
-        } finally {
-            oriented.recycle()
+            val targetSize = minOf(1024, max(cut.width, cut.height)).coerceAtLeast(64)
+            val scaled = Bitmap.createScaledBitmap(cut, targetSize, targetSize, true)
+            // Android returns the same bitmap when nothing changes, so never recycle the result.
+            if (cut !== oriented && cut !== scaled) cut.recycle()
+            if (oriented !== scaled) oriented.recycle()
+            scaled
         }
         try {
             if (!directory.exists()) directory.mkdirs()

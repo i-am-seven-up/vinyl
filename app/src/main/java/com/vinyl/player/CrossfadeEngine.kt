@@ -55,6 +55,7 @@ internal class CrossfadeCoordinator(
     private val mainPlayer: ExoPlayer,
     private val outgoingPlayer: ExoPlayer,
     private val scope: CoroutineScope,
+    private val shouldStopAtTrackEnd: () -> Boolean,
     private val onTelemetryChanged: (CrossfadeTelemetry) -> Unit,
 ) {
     private var config = CrossfadeConfig()
@@ -168,7 +169,7 @@ internal class CrossfadeCoordinator(
                     )
                     val remaining = duration - position
                     val key = "${mainPlayer.currentMediaItemIndex}:${currentItem.mediaId}"
-                    if (effectiveMs >= 500L && remaining in 1L..effectiveMs && triggeredForMediaKey != key) {
+                    if (!shouldStopAtTrackEnd() && effectiveMs >= 500L && remaining in 1L..effectiveMs && triggeredForMediaKey != key) {
                         triggeredForMediaKey = key
                         startCrossfade(currentItem, position, durationMs = minOf(effectiveMs, remaining).coerceAtLeast(300L))
                         break
