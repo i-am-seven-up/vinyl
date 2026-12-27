@@ -35,11 +35,14 @@ internal data class PlaybackUiState(
 
 internal class NowPlayingViewModel(private val controller: PlayerController) : ViewModel() {
     val uiState = controller.uiState
+    val undoId = controller.undoId
     init { controller.connect() }
     fun retryConnection() { controller.disconnect(); controller.connect() }
     fun playSongs(songs: List<Song>, index: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
         runCommand { controller.playSongs(songs, index, albumsById) }
     }
+    fun undoReplaceQueue() { runCommand(controller::undoReplaceQueue) }
+    fun clearReplacedQueue(id: Long) { runCommand { controller.clearReplacedQueue(id) } }
     fun playNext(song: Song, album: AlbumSummary? = null) { runCommand { controller.playNext(song, album) } }
     fun addToQueue(song: Song, album: AlbumSummary? = null) { runCommand { controller.addToQueue(song, album) } }
     fun removeFromQueue(index: Int) { runCommand { controller.removeFromQueue(index) } }

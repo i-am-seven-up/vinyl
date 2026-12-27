@@ -7,8 +7,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,8 +71,25 @@ internal fun AppNavHost(
     val playlistsState by playlistsModel.uiState.collectAsStateWithLifecycle()
     val preferences by settings.uiState.collectAsStateWithLifecycle()
     val playback by player.uiState.collectAsStateWithLifecycle()
+    val undoId by player.undoId.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val queueReplacedMessage = stringResource(R.string.queue_replaced)
+    val queueReplacedUndo = stringResource(R.string.queue_replaced_undo)
     val coroutineScope = rememberCoroutineScope()
     PlayerPositionEffect(player)
+    LaunchedEffect(undoId) {
+        val id = undoId ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = queueReplacedMessage,
+            actionLabel = queueReplacedUndo,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            player.undoReplaceQueue()
+        } else {
+            player.clearReplacedQueue(id)
+        }
+    }
 
     val albumsById = remember(libraryState.albums) { libraryState.albums.associateBy { it.albumId } }
 
@@ -107,6 +129,7 @@ internal fun AppNavHost(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             Column {
                 if (currentRoute != "nowPlaying") {
