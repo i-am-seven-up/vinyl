@@ -31,6 +31,15 @@ internal data class PlayEvent(
     val listenedMs: Long,
 )
 
+// Where listening stopped in each album; updated only while the whole queue is that album.
+@Entity(tableName = "album_progress")
+internal data class AlbumProgress(
+    @PrimaryKey val albumId: String,
+    val songUri: String,
+    val positionMs: Long,
+    val updatedAtMs: Long,
+)
+
 internal data class HistoryEntry(
     @Embedded val event: PlayEvent,
     val title: String?,
@@ -75,6 +84,20 @@ internal abstract class PlaybackDao {
         insertQueue(queue)
         saveEvents(events)
     }
+
+    @Query("SELECT * FROM album_progress WHERE albumId = :albumId")
+    abstract fun observeAlbumProgress(albumId: String): Flow<AlbumProgress?>
+
+    // Null when the saved queue is empty, mixes albums or contains songs outside the library.
+    @Query("""SELECT CASE WHEN COUNT(*) = COUNT(s.albumId) AND COUNT(DISTINCT s.albumId) = 1 THEN MIN(s.albumId) END
+        FROM playback_queue q LEFT JOIN songs s ON s.contentUri = q.mediaId""")
+    abstract suspend fun findQueueAlbumId(): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveAlbumProgress(progress: AlbumProgress)
+
+    @Query("DELETE FROM album_progress WHERE albumId = :albumId")
+    abstract suspend fun deleteAlbumProgress(albumId: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun saveSnapshot(snapshot: PlaybackSnapshot)
