@@ -38,6 +38,10 @@ internal class PlayerController(context: Context) {
     private val appContext = context.applicationContext
     private var controller: MediaController? = null
     private var connection: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+    private var replacedQueue: ReplacedQueue? = null
+    private var nextUndoId: Long = 0L
+    private val mutableUndoId = MutableStateFlow<Long?>(null)
+    val undoId = mutableUndoId.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackUiState())
     val uiState = mutableState.asStateFlow()
     private val listener = object : Player.Listener {
@@ -77,15 +81,52 @@ internal class PlayerController(context: Context) {
         controller = null
         connection?.let { MediaController.releaseFuture(it) }
         connection = null
+        replacedQueue = null
+        mutableUndoId.value = null
         mutableState.value = PlaybackUiState()
     }
 
     fun playSongs(songs: List<Song>, startIndex: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
         require(songs.isNotEmpty() && startIndex in songs.indices) { "Invalid playback selection" }
         val player = requireController()
+        val oldCount = player.mediaItemCount
+        if (oldCount > 0) {
+            val oldIds = List(oldCount) { player.getMediaItemAt(it).mediaId }
+            val newIds = songs.map { it.contentUri }
+            if (oldIds != newIds) {
+                // MediaItems read back from MediaController can omit localConfiguration/URI; restore URI from mediaId.
+                val items = List(oldCount) { index ->
+                    val item = player.getMediaItemAt(index)
+                    item.buildUpon().setUri(item.mediaId).build()
+                }
+                val currentIndex = player.currentMediaItemIndex.coerceIn(0, items.lastIndex)
+                val positionMs = player.currentPosition.coerceAtLeast(0L)
+                val wasPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+                replacedQueue = ReplacedQueue(items, currentIndex, positionMs, wasPlaying)
+                mutableUndoId.value = ++nextUndoId
+            }
+        }
         player.setMediaItems(songs.map { it.toMediaItem(albumsById[it.albumId]) }, startIndex, 0)
         player.prepare()
         player.play()
+    }
+
+    fun undoReplaceQueue() {
+        val saved = replacedQueue ?: return
+        val player = requireController()
+        if (!saved.wasPlaying) player.pause()
+        player.setMediaItems(saved.items, saved.index, saved.positionMs)
+        player.prepare()
+        if (saved.wasPlaying) player.play()
+        replacedQueue = null
+        mutableUndoId.value = null
+    }
+
+    fun clearReplacedQueue(id: Long) {
+        if (mutableUndoId.value == id) {
+            replacedQueue = null
+            mutableUndoId.value = null
+        }
     }
 
     fun playPause() {
@@ -200,6 +241,13 @@ internal class PlayerController(context: Context) {
             crossfadeInVolume = extras.getFloat(EXTRA_CROSSFADE_IN_VOL, 0f),
         )
     }
+
+    private data class ReplacedQueue(
+        val items: List<MediaItem>,
+        val index: Int,
+        val positionMs: Long,
+        val wasPlaying: Boolean,
+    )
 }
 
 internal fun Song.toMediaItem(albumOverride: AlbumSummary? = null): MediaItem {
