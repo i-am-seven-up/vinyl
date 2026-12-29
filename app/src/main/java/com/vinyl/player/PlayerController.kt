@@ -86,7 +86,12 @@ internal class PlayerController(context: Context) {
         mutableState.value = PlaybackUiState()
     }
 
-    fun playSongs(songs: List<Song>, startIndex: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
+    fun playSongs(
+        songs: List<Song>,
+        startIndex: Int,
+        albumsById: Map<String, AlbumSummary> = emptyMap(),
+        startPositionMs: Long = 0L,
+    ) {
         require(songs.isNotEmpty() && startIndex in songs.indices) { "Invalid playback selection" }
         val player = requireController()
         val oldCount = player.mediaItemCount
@@ -110,7 +115,7 @@ internal class PlayerController(context: Context) {
                 mutableUndoId.value = ++nextUndoId
             }
         }
-        player.setMediaItems(songs.map { it.toMediaItem(albumsById[it.albumId]) }, startIndex, 0)
+        player.setMediaItems(songs.map { it.toMediaItem(albumsById[it.albumId]) }, startIndex, startPositionMs)
         player.prepare()
         player.play()
     }

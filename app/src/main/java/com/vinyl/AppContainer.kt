@@ -106,6 +106,6 @@ internal class AppContainer(context: Context) {
         initializer { PlaylistsViewModel(playlistRepository, createSavedStateHandle()) }
     }
     val albumsViewModelFactory = viewModelFactory {
-        initializer { AlbumsViewModel(libraryRepository, createSavedStateHandle()) }
+        initializer { AlbumsViewModel(libraryRepository, playbackDao, createSavedStateHandle()) }
     }
 }

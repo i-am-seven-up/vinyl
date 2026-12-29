@@ -217,6 +217,29 @@ internal class UndoReplaceQueueDeviceTest {
         }
     }
 
+    @Test fun playSongsStartsAtRequestedPosition() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val files = mutableListOf<File>()
+        val songs = listOf(
+            createWavSong(context, files, "r1", "R1", 6, 440.0),
+            createWavSong(context, files, "r2", "R2", 6, 520.0),
+        )
+        lateinit var controller: PlayerController
+        onMain { controller = PlayerController(context); controller.connect() }
+        try {
+            await { controller.uiState.value.isConnected }
+            clearQueue(controller)
+            onMain { controller.playSongs(songs, 1, startPositionMs = 3000L) }
+            await { controller.uiState.value.title == "R2" && controller.uiState.value.durationMs >= 5000L }
+            onMain { controller.updatePosition() }
+            assertTrue("Was ${controller.uiState.value.positionMs} ms", controller.uiState.value.positionMs in 3000L..5000L)
+        } finally {
+            clearQueueIfConnected(controller)
+            onMain { controller.disconnect() }
+            files.forEach { it.delete() }
+        }
+    }
+
     private fun clearQueue(controller: PlayerController) {
         if (controller.uiState.value.isPlaying) {
             onMain { controller.playPause() }
