@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Playlist::class,
         PlaylistItem::class,
         AlbumOverride::class,
+        AlbumProgress::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 internal abstract class VinylDatabase : RoomDatabase() {
@@ -46,5 +47,11 @@ internal val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS album_overrides (albumId TEXT NOT NULL, title TEXT, artist TEXT, year INTEGER, customArtPath TEXT, useGeneratedArt INTEGER NOT NULL, playerStyle TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(albumId))")
         db.execSQL("ALTER TABLE playlists ADD COLUMN coverPath TEXT")
+    }
+}
+
+internal val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS album_progress (albumId TEXT NOT NULL, songUri TEXT NOT NULL, positionMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(albumId))")
     }
 }

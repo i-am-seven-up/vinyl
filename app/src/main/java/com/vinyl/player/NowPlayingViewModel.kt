@@ -38,8 +38,8 @@ internal class NowPlayingViewModel(private val controller: PlayerController) : V
     val undoId = controller.undoId
     init { controller.connect() }
     fun retryConnection() { controller.disconnect(); controller.connect() }
-    fun playSongs(songs: List<Song>, index: Int, albumsById: Map<String, AlbumSummary> = emptyMap()) {
-        runCommand { controller.playSongs(songs, index, albumsById) }
+    fun playSongs(songs: List<Song>, index: Int, albumsById: Map<String, AlbumSummary> = emptyMap(), positionMs: Long = 0L) {
+        runCommand { controller.playSongs(songs, index, albumsById, positionMs) }
     }
     fun undoReplaceQueue() { runCommand(controller::undoReplaceQueue) }
     fun clearReplacedQueue(id: Long) { runCommand { controller.clearReplacedQueue(id) } }
