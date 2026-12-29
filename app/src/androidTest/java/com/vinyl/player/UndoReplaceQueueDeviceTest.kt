@@ -192,6 +192,31 @@ internal class UndoReplaceQueueDeviceTest {
         }
     }
 
+    @Test fun playingIntoClearedQueueDropsOlderUndo() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val files = mutableListOf<File>()
+        val listA = listOf(createWavSong(context, files, "ca1", "CA1", 4, 440.0))
+        val listB = listOf(createWavSong(context, files, "cb1", "CB1", 4, 660.0))
+        lateinit var controller: PlayerController
+        onMain { controller = PlayerController(context); controller.connect() }
+        try {
+            await { controller.uiState.value.isConnected }
+            clearQueue(controller)
+            onMain { controller.playSongs(listA, 0) }
+            await { controller.uiState.value.title == "CA1" }
+            onMain { controller.playSongs(listB, 0) }
+            await { controller.uiState.value.title == "CB1" }
+            assertNotNull(controller.undoId.value)
+            clearQueue(controller)
+            onMain { controller.playSongs(listB, 0) }
+            assertNull(controller.undoId.value)
+        } finally {
+            clearQueueIfConnected(controller)
+            onMain { controller.disconnect() }
+            files.forEach { it.delete() }
+        }
+    }
+
     private fun clearQueue(controller: PlayerController) {
         if (controller.uiState.value.isPlaying) {
             onMain { controller.playPause() }
