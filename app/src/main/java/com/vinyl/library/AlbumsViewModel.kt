@@ -3,13 +3,16 @@ package com.vinyl.library
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vinyl.shared.database.AlbumProgress
 import com.vinyl.shared.database.AlbumSummary
+import com.vinyl.shared.database.PlaybackDao
 import com.vinyl.shared.database.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
@@ -18,6 +21,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class AlbumsViewModel(
     private val repository: LibraryRepository,
+    private val playbackDao: PlaybackDao,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(AlbumsUiState())
@@ -54,9 +58,13 @@ internal class AlbumsViewModel(
         if (songsJob?.isActive != true) songsJob = viewModelScope.launch {
             try {
                 savedStateHandle.getStateFlow<String?>("albumId", null).flatMapLatest { albumId ->
-                    mutableUiState.update { it.copy(selectedAlbumId = albumId, songs = emptyList()) }
-                    if (albumId == null) flowOf(emptyList()) else repository.observeAlbumSongs(albumId)
-                }.collect { songs -> mutableUiState.update { it.copy(songs = songs) } }
+                    mutableUiState.update { it.copy(selectedAlbumId = albumId, songs = emptyList(), albumProgress = null) }
+                    if (albumId == null) flowOf(emptyList<Song>() to null) else {
+                        combine(repository.observeAlbumSongs(albumId), playbackDao.observeAlbumProgress(albumId)) { songs, progress ->
+                            songs to progress
+                        }
+                    }
+                }.collect { (songs, progress) -> mutableUiState.update { it.copy(songs = songs, albumProgress = progress) } }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableUiState.update { it.copy(error = LibraryError.LOAD) }
@@ -113,5 +121,6 @@ internal data class AlbumsUiState(
     val selectedAlbumId: String? = null,
     val allSongs: List<Song> = emptyList(),
     val songs: List<Song> = emptyList(),
+    val albumProgress: AlbumProgress? = null,
     val error: LibraryError? = null,
 )

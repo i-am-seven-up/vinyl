@@ -173,6 +173,9 @@ internal fun AppNavHost(
                 AlbumsRoute(
                     viewModel = library,
                     onPlaySongs = { songs, index -> player.playSongs(songs, index, albumsById) },
+                    onResumeAlbum = { songs, index, positionMs -> player.playSongs(songs, index, albumsById, positionMs) },
+                    playingSongUri = playback.queue.getOrNull(playback.currentIndex)?.mediaId,
+                    playingPositionMs = playback.positionMs,
                     canPlay = playback.isConnected,
                     onPlayNext = { song -> player.playNext(song, albumsById[song.albumId]) },
                     onAddToQueue = { song -> player.addToQueue(song, albumsById[song.albumId]) },

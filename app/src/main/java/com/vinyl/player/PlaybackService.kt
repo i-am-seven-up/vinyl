@@ -18,7 +18,9 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.vinyl.MainActivity
 import com.vinyl.VinylApplication
+import com.vinyl.shared.database.AlbumProgress
 import com.vinyl.shared.database.PlayEvent
+import com.vinyl.shared.database.PlaybackDao
 import com.vinyl.shared.database.PlaybackQueueItem
 import com.vinyl.shared.database.PlaybackSnapshot
 import kotlinx.coroutines.CancellationException
@@ -31,6 +33,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+// A short listen, such as tapping "play all" by mistake, must not overwrite the saved place in an album.
+private const val MIN_LISTENED_FOR_PROGRESS_MS = 30_000L
+
 // Android instantiates this manifest service; it owns the playback players.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -40,6 +45,7 @@ class PlaybackService : MediaSessionService() {
     private val writes = Channel<PlaybackCheckpoint>(Channel.UNLIMITED)
     private val restored = kotlinx.coroutines.CompletableDeferred<Unit>()
     private val logger = PlayEventLogger(SystemClock::elapsedRealtime, System::currentTimeMillis)
+    private val queueTimer = QueueListeningTimer(SystemClock::elapsedRealtime)
     private var periodicSave: Job? = null
     private var writerJob: Job? = null
     private var sleepTimerJob: Job? = null
@@ -187,6 +193,7 @@ class PlaybackService : MediaSessionService() {
             for (checkpoint in writes) {
                 try {
                     container.playbackDao.savePlayback(checkpoint.snapshot, checkpoint.queue, checkpoint.events)
+                    updateAlbumProgress(container.playbackDao, checkpoint)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -202,6 +209,7 @@ class PlaybackService : MediaSessionService() {
                     publishSessionExtras()
                     fading.pause()
                 }
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) queueTimer.reset()
                 coordinator.onTrackChanged()
                 logger.updatePlayback(mediaItem?.mediaId, mainPlayer.isPlaying, isNewItem = true)
                 saveCheckpoint(mainPlayer)
@@ -221,7 +229,10 @@ class PlaybackService : MediaSessionService() {
                     )
                 ) {
                     logger.updatePlayback(mainPlayer.currentMediaItem?.mediaId, mainPlayer.isPlaying)
+                    queueTimer.setPlaying(mainPlayer.isPlaying)
                     saveCheckpoint(mainPlayer)
+                    // Replaying after the end counts as a new listen.
+                    if (mainPlayer.playbackState == Player.STATE_ENDED) queueTimer.reset()
                     coordinator.onPlaybackStateChanged()
                 }
                 if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
@@ -286,6 +297,17 @@ class PlaybackService : MediaSessionService() {
         publishSessionExtras()
     }
 
+    private suspend fun updateAlbumProgress(dao: PlaybackDao, checkpoint: PlaybackCheckpoint) {
+        if (!checkpoint.isEnded && checkpoint.listenedMs < MIN_LISTENED_FOR_PROGRESS_MS) return
+        val song = checkpoint.queue.getOrNull(checkpoint.snapshot.currentIndex) ?: return
+        val albumId = dao.findQueueAlbumId() ?: return
+        if (checkpoint.isEnded) dao.deleteAlbumProgress(albumId) else {
+            dao.saveAlbumProgress(
+                AlbumProgress(albumId, song.mediaId, checkpoint.snapshot.positionMs, System.currentTimeMillis()),
+            )
+        }
+    }
+
     private fun saveCheckpoint(player: Player) {
         if (!isRestored) return
         logger.checkpoint()
@@ -311,6 +333,8 @@ class PlaybackService : MediaSessionService() {
                     ),
                     queue,
                     logger.getEvents(),
+                    queueTimer.getListenedMs(),
+                    player.playbackState == Player.STATE_ENDED,
                 ),
             ).isSuccess,
         ) { "Playback writer is closed" }
@@ -378,4 +402,6 @@ private data class PlaybackCheckpoint(
     val snapshot: PlaybackSnapshot,
     val queue: List<PlaybackQueueItem>,
     val events: List<PlayEvent>,
+    val listenedMs: Long,
+    val isEnded: Boolean,
 )

@@ -100,6 +100,7 @@
     <string name="search_group_artists">Nghệ sĩ</string>
     <string name="search_group_songs">Bài hát</string>
     <string name="song_add_to_playlist">Thêm vào playlist</string>
+    <string name="album_resume">Nghe tiếp: Bài %1$d · %2$s</string>
     <string name="album_edit_action">Tùy chỉnh album</string>
     <string name="album_edit_title">Tùy chỉnh album</string>
     <string name="album_edit_name">Tên album</string>
