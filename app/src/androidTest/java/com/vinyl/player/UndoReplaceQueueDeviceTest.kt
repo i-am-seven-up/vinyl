@@ -192,6 +192,54 @@ internal class UndoReplaceQueueDeviceTest {
         }
     }
 
+    @Test fun playingIntoClearedQueueDropsOlderUndo() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val files = mutableListOf<File>()
+        val listA = listOf(createWavSong(context, files, "ca1", "CA1", 4, 440.0))
+        val listB = listOf(createWavSong(context, files, "cb1", "CB1", 4, 660.0))
+        lateinit var controller: PlayerController
+        onMain { controller = PlayerController(context); controller.connect() }
+        try {
+            await { controller.uiState.value.isConnected }
+            clearQueue(controller)
+            onMain { controller.playSongs(listA, 0) }
+            await { controller.uiState.value.title == "CA1" }
+            onMain { controller.playSongs(listB, 0) }
+            await { controller.uiState.value.title == "CB1" }
+            assertNotNull(controller.undoId.value)
+            clearQueue(controller)
+            onMain { controller.playSongs(listB, 0) }
+            assertNull(controller.undoId.value)
+        } finally {
+            clearQueueIfConnected(controller)
+            onMain { controller.disconnect() }
+            files.forEach { it.delete() }
+        }
+    }
+
+    @Test fun playSongsStartsAtRequestedPosition() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val files = mutableListOf<File>()
+        val songs = listOf(
+            createWavSong(context, files, "r1", "R1", 6, 440.0),
+            createWavSong(context, files, "r2", "R2", 6, 520.0),
+        )
+        lateinit var controller: PlayerController
+        onMain { controller = PlayerController(context); controller.connect() }
+        try {
+            await { controller.uiState.value.isConnected }
+            clearQueue(controller)
+            onMain { controller.playSongs(songs, 1, startPositionMs = 3000L) }
+            await { controller.uiState.value.title == "R2" && controller.uiState.value.durationMs >= 5000L }
+            onMain { controller.updatePosition() }
+            assertTrue("Was ${controller.uiState.value.positionMs} ms", controller.uiState.value.positionMs in 3000L..5000L)
+        } finally {
+            clearQueueIfConnected(controller)
+            onMain { controller.disconnect() }
+            files.forEach { it.delete() }
+        }
+    }
+
     private fun clearQueue(controller: PlayerController) {
         if (controller.uiState.value.isPlaying) {
             onMain { controller.playPause() }

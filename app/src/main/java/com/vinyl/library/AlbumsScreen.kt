@@ -83,6 +83,9 @@ import com.vinyl.shared.ui.VinylTheme
 internal fun AlbumsRoute(
     viewModel: AlbumsViewModel,
     onPlaySongs: (List<Song>, Int) -> Unit,
+    onResumeAlbum: (songs: List<Song>, index: Int, positionMs: Long) -> Unit,
+    playingSongUri: String?,
+    playingPositionMs: Long,
     canPlay: Boolean,
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
@@ -117,6 +120,9 @@ internal fun AlbumsRoute(
         onAlbumClick = viewModel::onAlbumClick,
         onAlbumsClick = viewModel::onAlbumsClick,
         onPlaySongs = onPlaySongs,
+        onResumeAlbum = onResumeAlbum,
+        playingSongUri = playingSongUri,
+        playingPositionMs = playingPositionMs,
         canPlay = canPlay,
         onPlayNext = onPlayNext,
         onAddToQueue = onAddToQueue,
@@ -138,6 +144,9 @@ internal fun AlbumsScreen(
     onAlbumClick: (String) -> Unit = {},
     onAlbumsClick: () -> Unit = {},
     onPlaySongs: (List<Song>, Int) -> Unit = { _, _ -> },
+    onResumeAlbum: (songs: List<Song>, index: Int, positionMs: Long) -> Unit = { _, _, _ -> },
+    playingSongUri: String? = null,
+    playingPositionMs: Long = 0L,
     canPlay: Boolean = false,
     onPlayNext: (Song) -> Unit = {},
     onAddToQueue: (Song) -> Unit = {},
@@ -355,11 +364,21 @@ internal fun AlbumsScreen(
             }
         } else {
             if (selectedAlbum != null) {
+                val progress = uiState.albumProgress
+                // -1 also covers a saved song that is no longer on the device.
+                val resumeIndex = uiState.songs.indexOfFirst { it.contentUri == progress?.songUri }
+                val isAlreadyThere = playingSongUri == progress?.songUri && playingPositionMs >= (progress?.positionMs ?: 0L)
                 AlbumDetailHeader(
                     album = selectedAlbum,
                     canPlay = canPlay && uiState.songs.isNotEmpty(),
                     onPlayAll = { onPlaySongs(uiState.songs, 0) },
                     onEdit = { onEditAlbum(selectedAlbum.albumId) },
+                    resumeLabel = if (progress != null && resumeIndex >= 0 && !isAlreadyThere) {
+                        stringResource(R.string.album_resume, resumeIndex + 1, formatDuration(progress.positionMs))
+                    } else {
+                        null
+                    },
+                    onResume = { if (progress != null) onResumeAlbum(uiState.songs, resumeIndex, progress.positionMs) },
                 )
             }
             if (uiState.songs.isEmpty()) {
@@ -595,6 +614,8 @@ private fun AlbumDetailHeader(
     canPlay: Boolean,
     onPlayAll: () -> Unit,
     onEdit: () -> Unit,
+    resumeLabel: String?,
+    onResume: () -> Unit,
 ) {
     val request = remember(album) { album.toArtworkRequest() }
     Surface(
@@ -661,6 +682,15 @@ private fun AlbumDetailHeader(
                     }
                     IconButton(onClick = onEdit) {
                         Icon(VinylIcons.Edit, contentDescription = stringResource(R.string.album_edit_action))
+                    }
+                }
+                if (resumeLabel != null) {
+                    OutlinedButton(
+                        onClick = onResume,
+                        enabled = canPlay,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Text(resumeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
