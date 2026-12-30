@@ -3,6 +3,7 @@ package com.vinyl.shared.database
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.vinyl.library.LibraryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -63,7 +64,7 @@ internal class PlaylistDaoDeviceTest {
             legacy.execSQL("INSERT INTO play_events VALUES ('event','one',1000,500)")
             legacy.version = 2
         } finally { legacy.close() }
-        val db = Room.databaseBuilder(context, VinylDatabase::class.java, name).addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+        val db = Room.databaseBuilder(context, VinylDatabase::class.java, name).addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
         try {
             assertEquals("Title", db.songDao().getSongs().single().title)
             assertEquals(1700L, db.playbackDao().findPlayback()?.snapshot?.positionMs)
@@ -73,5 +74,60 @@ internal class PlaylistDaoDeviceTest {
             db.playlistDao().addSong("p", "item", "one")
             assertEquals(1, db.playlistDao().getItems("p").size)
         } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun migrationFromV5PreservesPlaylistOccurrencesAndHistory() = runBlocking {
+        val name = "favorites-migration-${System.nanoTime()}.db"
+        try {
+            val db = Room.databaseBuilder(context, VinylDatabase::class.java, name).build()
+            try {
+                db.songDao().replaceSongs(listOf(song("one")))
+                db.playlistDao().createPlaylist("p", "Road trip")
+                db.playlistDao().addSong("p", "first", "one")
+                db.playlistDao().addSong("p", "second", "one")
+                db.playbackDao().savePlayback(
+                    PlaybackSnapshot(currentIndex = 0, positionMs = 500, repeatMode = 0, shuffleEnabled = false),
+                    emptyList(),
+                    listOf(PlayEvent("event", "one", 1000, 500)),
+                )
+            } finally { db.close() }
+            // Version 5 has the same tables, except favorites.
+            context.openOrCreateDatabase(name, 0, null).use { legacy ->
+                legacy.execSQL("DROP TABLE favorites")
+                legacy.execSQL("UPDATE room_master_table SET identity_hash = '3b0c40d25d7b49132a05c0babd4c9b45' WHERE id = 42")
+                legacy.version = 5
+            }
+            val migrated = Room.databaseBuilder(context, VinylDatabase::class.java, name)
+                .addMigrations(MIGRATION_5_6).build()
+            try {
+                assertEquals("Road trip", migrated.playlistDao().findPlaylist("p")?.name)
+                assertEquals(listOf("first", "second"), migrated.playlistDao().getItems("p").map { it.id })
+                assertEquals(listOf(PlayEvent("event", "one", 1000, 500)), migrated.playbackDao().getPlayEvents())
+                assertTrue(migrated.songDao().observeFavoriteSongs().first().isEmpty())
+            } finally { migrated.close() }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun favoritesCanBeAddedRemovedAndSurviveRescan() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, VinylDatabase::class.java).build()
+        try {
+            val songs = db.songDao()
+            val library = LibraryRepository({ emptyList() }, songs)
+            val one = song("one")
+            val two = song("two")
+            songs.replaceSongs(listOf(one, two))
+            songs.addFavorite(Favorite("one", 1L))
+            library.setFavorite("two", true)
+            library.setFavorite("one", true)
+            assertEquals(listOf(two, one), library.observeFavoriteSongs().first())
+            songs.replaceSongs(listOf(one))
+            assertEquals(listOf(one), library.observeFavoriteSongs().first())
+            songs.replaceSongs(listOf(one, two))
+            assertEquals(listOf(two, one), library.observeFavoriteSongs().first())
+            library.setFavorite("two", false)
+            assertEquals(listOf(one), library.observeFavoriteSongs().first())
+        } finally { db.close() }
     }
 }

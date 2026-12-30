@@ -1,10 +1,15 @@
 package com.vinyl.player
 
 import android.content.Context
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.media3.common.Player
 import com.vinyl.shared.database.Song
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -36,6 +41,22 @@ internal class PlayerControllerDeviceTest {
             await { controller.uiState.value.title == "Song 3" }
             onMain { controller.addToQueue(songs[0]) }
             await { controller.uiState.value.queue.size == 3 }
+            onMain {
+                controller.removeFromQueue(2)
+                controller.addToQueue(songs[0].copy(title = "Song 1 duplicate"))
+                controller.moveQueueItem(2, 0)
+            }
+            await {
+                controller.uiState.value.queue.map { it.mediaMetadata.title?.toString() } ==
+                    listOf("Song 1 duplicate", "Song 1", "Song 3") &&
+                    controller.uiState.value.currentIndex == 2 &&
+                    controller.uiState.value.title == "Song 3"
+            }
+            onMain {
+                controller.moveQueueItem(0, 2)
+                controller.removeFromQueue(2)
+                controller.addToQueue(songs[0])
+            }
             onMain { controller.playQueueItem(2) }
             await { controller.uiState.value.currentIndex == 2 }
             assertEquals("Song 1", controller.uiState.value.queue[2].mediaMetadata.title)
@@ -54,7 +75,8 @@ internal class PlayerControllerDeviceTest {
 
     @Test fun realAudioPlaysSeeksPausesAndAdvances() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val file = java.io.File(context.filesDir, "b2-test-${System.nanoTime()}.wav")
+        val directory = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+        val file = java.io.File(directory, "b2-test-${System.nanoTime()}.wav")
         val size = 8000 * 2 * 4
         val bytes = java.nio.ByteBuffer.allocate(44 + size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         bytes.put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray()).putInt(16)
@@ -83,6 +105,26 @@ internal class PlayerControllerDeviceTest {
             onMain { controller.playPause() }
             await { controller.uiState.value.title == "Second tone" }
             assertNull(controller.uiState.value.errorMessage)
+            val missing = java.io.File(directory, "missing-${file.name}")
+            val missingUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", missing)
+            try {
+                runBlocking {
+                    withTimeout(10_000) { withContext(Dispatchers.Main) { controller.playExternalAudio(missingUri) } }
+                }
+                fail("Unreadable URI replaced the queue")
+            } catch (_: java.io.IOException) { }
+            assertEquals(2, controller.uiState.value.queue.size)
+            val externalUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            runBlocking {
+                withTimeout(10_000) { withContext(Dispatchers.Main) { controller.playExternalAudio(externalUri) } }
+            }
+            await {
+                controller.uiState.value.title == file.nameWithoutExtension &&
+                    controller.uiState.value.queue.singleOrNull()?.mediaId == externalUri.toString()
+            }
+            assertNotNull(controller.undoId.value)
+            onMain { controller.undoReplaceQueue() }
+            await { controller.uiState.value.queue.size == 2 && controller.uiState.value.title == "Second tone" }
             onMain { controller.playPause(); controller.removeFromQueue(1); controller.removeFromQueue(0) }
         } finally {
             onMain { controller.disconnect() }

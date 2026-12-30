@@ -2,6 +2,7 @@ package com.vinyl.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,22 +22,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.vinyl.R
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.shared.ui.VinylTheme
+import kotlin.math.abs
 
 @Composable
 internal fun QueueScreen(
@@ -43,7 +57,11 @@ internal fun QueueScreen(
     onPlayItem: (Int) -> Unit,
     onRemoveItem: (Int) -> Unit,
     onBack: () -> Unit,
+    onMoveItem: (Int, Int) -> Unit = { _, _ -> },
 ) {
+    val listState = rememberLazyListState()
+    val moveItem by rememberUpdatedState(onMoveItem)
+    val canMove = state.isConnected && !state.isShuffling && state.queue.size > 1
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -130,12 +148,15 @@ internal fun QueueScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(bottom = 12.dp),
             ) {
                 // Indices identify occurrences: the same media ID can occur more than once.
                 itemsIndexed(state.queue, key = { index, _ -> index }) { index, item ->
+                    var dragOffset by remember(state.queue, canMove) { mutableFloatStateOf(0f) }
+                    var isDragging by remember(state.queue, canMove) { mutableStateOf(false) }
                     val title = item.mediaMetadata.title?.toString().orEmpty()
                     val artist = item.mediaMetadata.artist?.toString().orEmpty()
                     val isCurrent = index == state.currentIndex
@@ -155,8 +176,10 @@ internal fun QueueScreen(
                         contentColor = contentColor,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer { translationY = dragOffset }
                             .clip(MaterialTheme.shapes.medium)
-                            .clickable(enabled = state.isConnected) { onPlayItem(index) },
+                            .clickable(enabled = state.isConnected && !isDragging) { onPlayItem(index) },
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
@@ -215,6 +238,55 @@ internal fun QueueScreen(
                                 }
                             }
                             val removeDescription = stringResource(R.string.queue_remove_song, title)
+                            if (canMove) {
+                                val dragLabel = stringResource(R.string.queue_drag_song)
+                                val moveUpLabel = stringResource(R.string.queue_move_up)
+                                val moveDownLabel = stringResource(R.string.queue_move_down)
+                                Box(
+                                    modifier = Modifier.size(48.dp)
+                                        .semantics {
+                                            contentDescription = dragLabel
+                                            customActions = buildList {
+                                                if (index > 0) add(CustomAccessibilityAction(moveUpLabel) {
+                                                    moveItem(index, index - 1)
+                                                    true
+                                                })
+                                                if (index < state.queue.lastIndex) add(CustomAccessibilityAction(moveDownLabel) {
+                                                    moveItem(index, index + 1)
+                                                    true
+                                                })
+                                            }
+                                        }
+                                        .pointerInput(state.queue, index) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { isDragging = true },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    dragOffset += amount.y
+                                                },
+                                                onDragCancel = {
+                                                    isDragging = false
+                                                    dragOffset = 0f
+                                                },
+                                                onDragEnd = {
+                                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                                    val origin = visible.find { it.index == index }
+                                                    // shortcut: drop within the visible rows, add edge scrolling for single-gesture moves across screens.
+                                                    val target = origin?.let {
+                                                        val center = it.offset + it.size / 2f + dragOffset
+                                                        visible.minByOrNull { row -> abs(row.offset + row.size / 2f - center) }?.index
+                                                    }
+                                                    isDragging = false
+                                                    dragOffset = 0f
+                                                    if (target != null && target != index) moveItem(index, target)
+                                                },
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(VinylIcons.DragHandle, contentDescription = null)
+                                }
+                            }
                             IconButton(
                                 onClick = { onRemoveItem(index) },
                                 enabled = state.isConnected,

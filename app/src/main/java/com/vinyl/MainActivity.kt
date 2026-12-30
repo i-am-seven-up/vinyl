@@ -1,5 +1,8 @@
 package com.vinyl
 
+import android.content.ContentResolver
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,8 +17,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vinyl.settings.AppTheme
+import com.vinyl.player.NowPlayingViewModel
 import com.vinyl.settings.SettingsViewModel
 import com.vinyl.shared.ui.VinylTheme
 
@@ -25,6 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val appContainer = (application as VinylApplication).appContainer
+        if (savedInstanceState == null) openExternalAudio(intent, fromCreate = true)
         setContent {
             val settings: SettingsViewModel = viewModel(factory = appContainer.settingsViewModelFactory)
             val preferences by settings.uiState.collectAsStateWithLifecycle()
@@ -55,4 +61,23 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openExternalAudio(intent, fromCreate = false)
+    }
+
+    private fun openExternalAudio(intent: Intent, fromCreate: Boolean) {
+        val uri = intent.findExternalAudioUri(fromCreate) ?: return
+        val factory = (application as VinylApplication).appContainer.nowPlayingViewModelFactory
+        ViewModelProvider(this, factory)[NowPlayingViewModel::class.java].playExternalAudio(uri)
+    }
+}
+
+internal fun Intent.findExternalAudioUri(fromCreate: Boolean): Uri? {
+    if (action != Intent.ACTION_VIEW) return null
+    if (fromCreate && (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
+    if (type?.startsWith("audio/", ignoreCase = true) == false) return null
+    return data?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
 }

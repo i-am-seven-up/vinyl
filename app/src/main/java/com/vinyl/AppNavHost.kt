@@ -1,6 +1,7 @@
 package com.vinyl
 
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ import com.vinyl.shared.database.PLAYER_STYLE_DEFAULT
 import com.vinyl.shared.database.PLAYER_STYLE_VINYL
 import com.vinyl.shared.ui.VinylIcons
 import com.vinyl.wrapped.WrappedRoute
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private enum class AppDestination(val route: String, val titleRes: Int, val icon: ImageVector) {
@@ -75,6 +77,7 @@ internal fun AppNavHost(
     val snackbarHostState = remember { SnackbarHostState() }
     val queueReplacedMessage = stringResource(R.string.queue_replaced)
     val queueReplacedUndo = stringResource(R.string.queue_replaced_undo)
+    val favoriteError = stringResource(R.string.player_favorite_error)
     val coroutineScope = rememberCoroutineScope()
     PlayerPositionEffect(player)
     LaunchedEffect(undoId) {
@@ -214,17 +217,35 @@ internal fun AppNavHost(
                     state = playback,
                     onPlayItem = player::playQueueItem,
                     onRemoveItem = player::removeFromQueue,
+                    onMoveItem = player::moveQueueItem,
                     onBack = { navController.popBackStack() },
                 )
             }
             composable("nowPlaying") {
                 val isVinyl = currentAlbum?.playerStyle == PLAYER_STYLE_VINYL
+                val isFavorite = currentSong?.let { song ->
+                    libraryState.favoriteSongs.any { it.contentUri == song.contentUri }
+                }
                 NowPlayingScreen(
                     state = resolvedPlayback,
                     onPlayPause = player::playPause,
                     onNext = player::next,
                     onPrevious = player::previous,
                     onSeek = player::seekTo,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = {
+                        val song = currentSong ?: return@NowPlayingScreen
+                        coroutineScope.launch {
+                            try {
+                                library.setFavorite(song.contentUri, isFavorite != true)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                Log.e("AppNavHost", "Could not update favorite", error)
+                                snackbarHostState.showSnackbar(favoriteError)
+                            }
+                        }
+                    },
                     onRepeat = player::setRepeatMode,
                     onShuffle = player::setShuffle,
                     onBack = { navController.popBackStack() },

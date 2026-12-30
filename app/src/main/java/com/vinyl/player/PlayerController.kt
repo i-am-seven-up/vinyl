@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -15,9 +16,17 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.vinyl.shared.database.AlbumSummary
 import com.vinyl.shared.database.Song
+import com.vinyl.R
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal const val CMD_SET_SLEEP_TIMER = "com.vinyl.player.SET_SLEEP_TIMER"
 internal const val CMD_SET_SLEEP_END_OF_TRACK = "com.vinyl.player.SET_SLEEP_END_OF_TRACK"
@@ -40,6 +49,7 @@ internal class PlayerController(context: Context) {
     private var connection: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
     private var replacedQueue: ReplacedQueue? = null
     private var nextUndoId: Long = 0L
+    private val externalAudioMutex = Mutex()
     private val mutableUndoId = MutableStateFlow<Long?>(null)
     val undoId = mutableUndoId.asStateFlow()
     private val mutableState = MutableStateFlow(PlaybackUiState())
@@ -93,6 +103,43 @@ internal class PlayerController(context: Context) {
         startPositionMs: Long = 0L,
     ) {
         require(songs.isNotEmpty() && startIndex in songs.indices) { "Invalid playback selection" }
+        playMediaItems(songs.map { it.toMediaItem(albumsById[it.albumId]) }, startIndex, startPositionMs)
+    }
+
+    suspend fun playExternalAudio(uri: Uri) {
+        externalAudioMutex.withLock {
+            val connected = uiState.first { it.isConnected || it.errorMessage != null }
+            check(connected.isConnected) { connected.errorMessage.orEmpty() }
+            val item = try {
+                withContext(Dispatchers.IO) { getExternalAudioItem(uri) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                throw IOException(appContext.getString(R.string.player_external_audio_error), error)
+            }
+            playMediaItems(listOf(item), 0, 0L)
+        }
+    }
+
+    private fun getExternalAudioItem(uri: Uri): MediaItem {
+        val resolver = appContext.contentResolver
+        val stream = resolver.openInputStream(uri) ?: throw IOException("Provider returned no stream")
+        stream.use { if (it.read() == -1) throw IOException("Empty audio file") }
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
+            }
+        val title = displayName?.takeIf { it.isNotBlank() }?.let { it.substringBeforeLast('.').ifBlank { it } }
+            ?: appContext.getString(R.string.player_external_audio_title)
+        return MediaItem.Builder()
+            .setMediaId(uri.toString())
+            .setUri(uri)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
+            .build()
+    }
+
+    private fun playMediaItems(items: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
         val player = requireController()
         val oldCount = player.mediaItemCount
         if (oldCount == 0) {
@@ -101,21 +148,21 @@ internal class PlayerController(context: Context) {
             mutableUndoId.value = null
         } else {
             val oldIds = List(oldCount) { player.getMediaItemAt(it).mediaId }
-            val newIds = songs.map { it.contentUri }
+            val newIds = items.map { it.mediaId }
             if (oldIds != newIds) {
                 // MediaItems read back from MediaController can omit localConfiguration/URI; restore URI from mediaId.
-                val items = List(oldCount) { index ->
+                val savedItems = List(oldCount) { index ->
                     val item = player.getMediaItemAt(index)
                     item.buildUpon().setUri(item.mediaId).build()
                 }
                 val currentIndex = player.currentMediaItemIndex.coerceIn(0, items.lastIndex)
                 val positionMs = player.currentPosition.coerceAtLeast(0L)
                 val wasPlaying = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-                replacedQueue = ReplacedQueue(items, currentIndex, positionMs, wasPlaying)
+                replacedQueue = ReplacedQueue(savedItems, currentIndex, positionMs, wasPlaying)
                 mutableUndoId.value = ++nextUndoId
             }
         }
-        player.setMediaItems(songs.map { it.toMediaItem(albumsById[it.albumId]) }, startIndex, startPositionMs)
+        player.setMediaItems(items, startIndex, startPositionMs)
         player.prepare()
         player.play()
     }
@@ -178,6 +225,16 @@ internal class PlayerController(context: Context) {
         val player = requireController()
         require(index in 0 until player.mediaItemCount) { "Invalid queue index" }
         player.removeMediaItem(index)
+    }
+
+    fun moveQueueItem(from: Int, to: Int) {
+        val player = requireController()
+        val indices = 0 until player.mediaItemCount
+        require(from in indices && to in indices) { appContext.getString(R.string.queue_invalid_move) }
+        check(!player.shuffleModeEnabled && player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) {
+            appContext.getString(R.string.queue_invalid_move)
+        }
+        if (from != to) player.moveMediaItem(from, to)
     }
 
     fun setRepeatMode(mode: Int) {

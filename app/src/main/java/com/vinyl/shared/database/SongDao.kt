@@ -2,6 +2,8 @@ package com.vinyl.shared.database
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
@@ -24,6 +26,12 @@ internal data class Song(
     val dateModified: Long,
     val relativePath: String?,
     val volumeName: String,
+)
+
+@Entity(tableName = "favorites")
+internal data class Favorite(
+    @PrimaryKey val songUri: String,
+    val addedAtMs: Long,
 )
 
 internal data class AlbumSummary(
@@ -76,6 +84,15 @@ internal abstract class SongDao {
 
     @Query("SELECT * FROM songs ORDER BY titleNorm, contentUri")
     abstract fun observeSongs(): Flow<List<Song>>
+
+    @Query("SELECT songs.* FROM favorites JOIN songs ON songs.contentUri = favorites.songUri ORDER BY favorites.addedAtMs DESC, favorites.songUri")
+    abstract fun observeFavoriteSongs(): Flow<List<Song>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun addFavorite(favorite: Favorite)
+
+    @Query("DELETE FROM favorites WHERE songUri = :songUri")
+    abstract suspend fun removeFavorite(songUri: String)
 
     @Query("""SELECT * FROM songs WHERE titleNorm LIKE :pattern ESCAPE '!' OR artistNorm LIKE :pattern ESCAPE '!'
         OR albumNorm LIKE :pattern ESCAPE '!' ORDER BY titleNorm, contentUri""")

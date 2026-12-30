@@ -82,6 +82,12 @@ internal class FadingPlayer(
         return super.handleRemoveMediaItems(fromIndex, toIndex)
     }
 
+    override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int): ListenableFuture<*> {
+        cancelFade()
+        onInterruptCrossfade()
+        return super.handleMoveMediaItems(fromIndex, toIndex, newIndex)
+    }
+
     override fun handleStop(): ListenableFuture<*> {
         cancelFade()
         onInterruptCrossfade()

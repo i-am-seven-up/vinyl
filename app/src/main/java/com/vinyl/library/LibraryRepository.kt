@@ -1,5 +1,6 @@
 package com.vinyl.library
 
+import com.vinyl.shared.database.Favorite
 import com.vinyl.shared.database.SongDao
 import com.vinyl.shared.database.Song
 import kotlinx.coroutines.sync.Mutex
@@ -16,6 +17,13 @@ internal class LibraryRepository(
     fun observeAlbumSongs(albumId: String) = songDao.observeAlbumSongs(albumId)
 
     fun observeSongs() = songDao.observeSongs()
+
+    fun observeFavoriteSongs() = songDao.observeFavoriteSongs()
+
+    suspend fun setFavorite(songUri: String, isFavorite: Boolean) {
+        if (isFavorite) songDao.addFavorite(Favorite(songUri, System.currentTimeMillis()))
+        else songDao.removeFavorite(songUri)
+    }
 
     fun observeSearchSongs(query: String) = songDao.observeSearchSongs(createSearchPattern(query))
 

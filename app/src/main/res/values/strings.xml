@@ -148,4 +148,17 @@
     <string name="wrapped_format_story">Story 9:16</string>
     <string name="wrapped_format_feed">Feed 4:5</string>
     <string name="debug_title">Vinyl Debug</string>
+    <string name="library_favorites">Yêu thích</string>
+    <string name="library_favorites_empty">Chưa có bài hát yêu thích.</string>
+    <string name="player_favorite_add">Thêm vào yêu thích</string>
+    <string name="player_favorite_remove">Bỏ yêu thích</string>
+    <string name="player_favorite_error">Không thể cập nhật bài hát yêu thích.</string>
+    <string name="queue_drag_song">Giữ và kéo để đổi thứ tự hàng đợi</string>
+    <string name="queue_move_up">Di chuyển lên</string>
+    <string name="queue_move_down">Di chuyển xuống</string>
+    <string name="queue_invalid_move">Không thể đổi thứ tự hàng đợi lúc này.</string>
+    <string name="player_seek_back">−10 giây</string>
+    <string name="player_seek_forward">+10 giây</string>
+    <string name="player_external_audio_error">Không thể đọc tệp nhạc.</string>
+    <string name="player_external_audio_title">Tệp nhạc</string>
 </resources>

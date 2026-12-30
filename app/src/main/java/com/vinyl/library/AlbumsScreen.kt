@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -268,7 +269,7 @@ internal fun AlbumsScreen(
         if (uiState.selectedAlbumId == null) {
             if (artistId == null) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -276,22 +277,24 @@ internal fun AlbumsScreen(
                         selected = mode == "albums",
                         onClick = { mode = "albums"; artistId = null },
                         label = { Text(stringResource(R.string.library_albums)) },
-                        leadingIcon = { Icon(VinylIcons.Album, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     )
                     FilterChip(
                         selected = mode == "songs",
                         onClick = { mode = "songs"; artistId = null },
                         label = { Text(stringResource(R.string.library_songs)) },
-                        leadingIcon = { Icon(VinylIcons.Library, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     )
                     FilterChip(
                         selected = mode == "artists",
                         onClick = { mode = "artists"; artistId = null },
                         label = { Text(stringResource(R.string.library_artists)) },
-                        leadingIcon = { Icon(VinylIcons.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    )
+                    FilterChip(
+                        selected = mode == "favorites",
+                        onClick = { mode = "favorites" },
+                        label = { Text(stringResource(R.string.library_favorites)) },
                     )
                 }
-                Row(
+                if (mode != "favorites") Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
@@ -304,7 +307,11 @@ internal fun AlbumsScreen(
                 }
             }
 
-            if (!uiState.isLoading && !uiState.isScanning && uiState.albums.isEmpty()) {
+            if (mode == "favorites" && uiState.favoriteSongs.isEmpty()) {
+                if (!uiState.isLoading && !uiState.isScanning) {
+                    LibraryEmptyState(stringResource(R.string.library_favorites_empty))
+                }
+            } else if (!uiState.isLoading && !uiState.isScanning && uiState.albums.isEmpty() && mode != "favorites") {
                 LibraryEmptyState(stringResource(R.string.library_empty))
             } else {
                 when (mode) {
@@ -320,8 +327,8 @@ internal fun AlbumsScreen(
                         }
                     }
 
-                    "songs" -> LibrarySongs(
-                        songs = sortedSongs,
+                    "songs", "favorites" -> LibrarySongs(
+                        songs = if (mode == "favorites") uiState.favoriteSongs else sortedSongs,
                         albumsById = albumsById,
                         canPlay = canPlay,
                         onPlaySongs = onPlaySongs,

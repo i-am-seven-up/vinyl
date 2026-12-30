@@ -39,7 +39,11 @@ internal class AlbumsViewModel(
     private fun subscribeToLibrary() {
         if (libraryJob?.isActive != true) libraryJob = viewModelScope.launch {
             try {
-                repository.observeSongs().collect { songs -> mutableUiState.update { it.copy(allSongs = songs) } }
+                combine(repository.observeSongs(), repository.observeFavoriteSongs()) { songs, favorites ->
+                    songs to favorites
+                }.collect { (songs, favorites) ->
+                    mutableUiState.update { it.copy(allSongs = songs, favoriteSongs = favorites) }
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableUiState.update { it.copy(error = LibraryError.LOAD) }
@@ -106,6 +110,10 @@ internal class AlbumsViewModel(
         savedStateHandle["albumId"] = albumId
     }
 
+    suspend fun setFavorite(songUri: String, isFavorite: Boolean) {
+        repository.setFavorite(songUri, isFavorite)
+    }
+
     fun onAlbumsClick() {
         savedStateHandle["albumId"] = null
     }
@@ -120,6 +128,7 @@ internal data class AlbumsUiState(
     val albums: List<AlbumSummary> = emptyList(),
     val selectedAlbumId: String? = null,
     val allSongs: List<Song> = emptyList(),
+    val favoriteSongs: List<Song> = emptyList(),
     val songs: List<Song> = emptyList(),
     val albumProgress: AlbumProgress? = null,
     val error: LibraryError? = null,

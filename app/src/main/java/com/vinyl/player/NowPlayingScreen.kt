@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +91,8 @@ internal fun NowPlayingScreen(
     onSetSleepTimer: (Long) -> Unit = {},
     onSetSleepTimerEndOfTrack: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    isFavorite: Boolean? = null,
+    onToggleFavorite: () -> Unit = {},
 ) {
     var showSleepDialog by remember { mutableStateOf(false) }
     val currentItem = state.queue.getOrNull(state.currentIndex)
@@ -149,6 +152,17 @@ internal fun NowPlayingScreen(
                     contentDescription = stringResource(R.string.queue_title),
                 )
             }
+            if (isFavorite != null) {
+                val description = stringResource(
+                    if (isFavorite) R.string.player_favorite_remove else R.string.player_favorite_add,
+                )
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        painterResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                        contentDescription = description,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -203,7 +217,7 @@ internal fun NowPlayingScreen(
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(16.dp))
 
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -266,12 +280,25 @@ internal fun NowPlayingScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = formatPlaybackTime(displayPositionMs),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            for (offsetMs in listOf(-10_000L, 10_000L)) {
+                val label = if (offsetMs < 0) R.string.player_seek_back else R.string.player_seek_forward
+                TextButton(
+                    onClick = {
+                        val target = (state.positionMs + offsetMs).coerceIn(0L, state.durationMs)
+                        onSeek(target, currentTrackKey.first, currentTrackKey.second)
+                    },
+                    enabled = state.isConnected && state.durationMs > 0,
+                ) {
+                    Text(stringResource(label))
+                }
+            }
             Text(
                 text = formatPlaybackTime(state.durationMs),
                 style = MaterialTheme.typography.labelMedium,
@@ -279,7 +306,7 @@ internal fun NowPlayingScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(4.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),

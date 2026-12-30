@@ -1,5 +1,6 @@
 package com.vinyl.player
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -46,6 +47,8 @@ internal class NowPlayingViewModel(private val controller: PlayerController) : V
     fun playNext(song: Song, album: AlbumSummary? = null) { runCommand { controller.playNext(song, album) } }
     fun addToQueue(song: Song, album: AlbumSummary? = null) { runCommand { controller.addToQueue(song, album) } }
     fun removeFromQueue(index: Int) { runCommand { controller.removeFromQueue(index) } }
+    fun moveQueueItem(from: Int, to: Int) { runCommand { controller.moveQueueItem(from, to) } }
+    fun playExternalAudio(uri: Uri) { runCommand { controller.playExternalAudio(uri) } }
     fun playQueueItem(index: Int) { runCommand { controller.playQueueItem(index) } }
     fun playPause() { runCommand(controller::playPause) }
     fun next() { runCommand(controller::next) }
@@ -62,7 +65,7 @@ internal class NowPlayingViewModel(private val controller: PlayerController) : V
     suspend fun pollPosition() {
         while (true) { controller.updatePosition(); delay(250) }
     }
-    private fun runCommand(command: () -> Unit) {
+    private fun runCommand(command: suspend () -> Unit) {
         viewModelScope.launch {
             try { command() } catch (cancelled: CancellationException) { throw cancelled } catch (error: Exception) { controller.reportError(error) }
         }

@@ -31,6 +31,7 @@ import com.vinyl.shared.database.MIGRATION_1_2
 import com.vinyl.shared.database.MIGRATION_2_3
 import com.vinyl.shared.database.MIGRATION_3_4
 import com.vinyl.shared.database.MIGRATION_4_5
+import com.vinyl.shared.database.MIGRATION_5_6
 import com.vinyl.shared.database.VinylDatabase
 import com.vinyl.wrapped.ShareCardRenderer
 import com.vinyl.wrapped.WrappedViewModel
@@ -39,7 +40,7 @@ import java.io.File
 internal class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val database = Room.databaseBuilder(appContext, VinylDatabase::class.java, "vinyl.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
         .build()
 
     internal val playbackDao = database.playbackDao()
