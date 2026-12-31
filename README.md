@@ -1,6 +1,14 @@
 # Vinyl
 
-App nghe nhạc offline, Kotlin + Jetpack Compose. Base B0–B5 có thư viện Album/Bài hát/Nghệ sĩ, player nền/queue/fade/resume, playlist, tìm kiếm không dấu Settings lưu theme và màn Lịch sử nghe. Dữ liệu lưu trên thiết bị; không cần tài khoản/API key.
+App Android nghe nhạc có sẵn trên máy, viết bằng Kotlin + Jetpack Compose. Dữ liệu lưu trên thiết bị; không cần tài khoản/API key.
+
+## Tính năng
+
+- **Thư viện:** quét nhạc, duyệt theo Album/Bài hát/Nghệ sĩ, tìm kiếm không dấu, playlist.
+- **Phát nhạc:** phát nền, hàng đợi, fade, crossfade 0–12 giây, hẹn giờ tắt nhạc, khôi phục khi mở lại app.
+- **Không mất chỗ đang nghe:** Hoàn tác khi thay hàng đợi; Nghe tiếp theo từng album.
+- **Cá nhân hóa:** sửa tên, nghệ sĩ, năm và bìa album (không đụng file gốc), giao diện đĩa than, theme sáng/tối.
+- **Thống kê:** lịch sử nghe, Wrapped theo tháng và ảnh chia sẻ.
 
 ## Mở và chạy
 
